@@ -2,8 +2,8 @@
 @source "../**/*.{js,ts,jsx,tsx}";
 
 @theme {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: "Segoe UI", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", "Roboto Mono", Consolas, monospace;
 }
 
 :root {
@@ -33,6 +33,44 @@ input[type=number]::-webkit-outer-spin-button {
 
 input[type=number] {
   -moz-appearance: textfield;
+}
+
+.settings-switch {
+  width: 2.75rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  appearance: none;
+  border-radius: 999px;
+  border: 1px solid #3f3f46;
+  background:
+    radial-gradient(circle at 0.7rem 50%, #ffffff 0 0.38rem, transparent 0.4rem),
+    #09090b;
+  cursor: pointer;
+  transition: background-position 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.settings-switch:checked {
+  border-color: transparent;
+  background:
+    radial-gradient(circle at 2.05rem 50%, #ffffff 0 0.38rem, transparent 0.4rem),
+    #a855f7;
+}
+
+.settings-switch-emerald:checked {
+  background:
+    radial-gradient(circle at 2.05rem 50%, #ffffff 0 0.38rem, transparent 0.4rem),
+    #10b981;
+}
+
+.settings-switch-amber:checked {
+  background:
+    radial-gradient(circle at 2.05rem 50%, #111827 0 0.38rem, transparent 0.4rem),
+    #f59e0b;
+}
+
+.settings-switch:focus-visible {
+  outline: 2px solid #a855f7;
+  outline-offset: 3px;
 }
 
 /* Custom Scrollbar */

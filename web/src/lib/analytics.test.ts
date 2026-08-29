@@ -1,8 +1,19 @@
 import { expect, test, describe } from 'vitest';
-import { calculateTDEE, calculateNetCalories, parseLiftPerformance, LiftPoint } from './analytics';
+import { calculateE1RM, calculateTDEE, calculateNetCalories, detectPRLiftKeys, determinePersonalBests, insertChartGapMarkers, parseLiftPerformance, processLifts } from './analytics';
 import { Lift } from './types';
 
 describe('Analytics Math Engine', () => {
+    describe('calculateE1RM', () => {
+        test('returns zero when no reps were completed', () => {
+            expect(calculateE1RM(295, 0)).toBe(0);
+        });
+
+        test('uses exact weight for singles and Epley for rep work', () => {
+            expect(calculateE1RM(315, 1)).toBe(315);
+            expect(calculateE1RM(225, 5)).toBe(263);
+        });
+    });
+
     describe('calculateTDEE', () => {
         test('uses tdeeOverride if provided, ignoring everything else', () => {
             expect(calculateTDEE(200, 2000, 3000, 1.2)).toBe(3000);
@@ -92,6 +103,91 @@ describe('Analytics Math Engine', () => {
             expect(p.isFail).toBe(true);
             expect(p.maxCompletedReps).toBe(5);
             expect(p.totalCompletedReps).toBe(14);
+        });
+
+        test('parses structured active workout actual reps with zeroes', () => {
+            const p = parseLiftPerformance(createLift('5', '3', 'Fail | Actual: 3/3/2/0/0'));
+            expect(p.isFail).toBe(true);
+            expect(p.maxCompletedReps).toBe(3);
+            expect(p.totalCompletedReps).toBe(8);
+        });
+
+        test('treats a complete zero-rep set as a protocol failure without strength credit', () => {
+            const p = parseLiftPerformance(createLift('5', '3', 'Fail | Actual: 0'));
+            expect(p.isFail).toBe(true);
+            expect(p.maxCompletedReps).toBe(0);
+            expect(p.totalCompletedReps).toBe(0);
+        });
+
+        test('uses structured active workout actual reps even without explicit fail text', () => {
+            const p = parseLiftPerformance(createLift('3', '10', 'Actual: 10/10/8'));
+            expect(p.isFail).toBe(true);
+            expect(p.maxCompletedReps).toBe(10);
+            expect(p.totalCompletedReps).toBe(28);
+        });
+
+        test('does not mark a complete actual sequence as failed', () => {
+            const p = parseLiftPerformance(createLift('5', '3', 'Actual: 3/3/3/3/3'));
+            expect(p.isFail).toBe(false);
+            expect(p.maxCompletedReps).toBe(3);
+            expect(p.totalCompletedReps).toBe(15);
+        });
+    });
+
+    describe('lift e1RM consumers', () => {
+        test('does not graph a complete miss as a positive e1RM point', () => {
+            const lifts: Lift[] = [
+                { date: '2026-01-01', exercise: 'Squat', weight: '295', sets: '5', reps: '3', notes: 'Fail | Actual: 0' },
+            ];
+
+            expect(processLifts(lifts, 'Squat')).toEqual([]);
+        });
+
+        test('does not count a complete miss as a personal best', () => {
+            const lifts: Lift[] = [
+                { date: '2026-01-01', exercise: 'Bench', weight: '315', sets: '5', reps: '3', notes: 'Fail | Actual: 0' },
+                { date: '2026-01-02', exercise: 'Bench', weight: '225', sets: '5', reps: '3', notes: 'Actual: 3/3/3/3/3' },
+            ];
+
+            expect(determinePersonalBests(lifts).Bench?.weight).toBe(225);
+        });
+
+        test('does not let a failed protocol attempt suppress a later successful PR badge', () => {
+            const lifts: Lift[] = [
+                { date: '2026-01-01', exercise: 'Bench', weight: '250', sets: '5', reps: '3', notes: 'Fail | Actual: 2/2/2/1/0' },
+                { date: '2026-01-08', exercise: 'Bench', weight: '250', sets: '6', reps: '2', notes: 'Actual: 2/2/2/2/2/2' },
+            ];
+
+            expect(detectPRLiftKeys(lifts)).toContain('2026-01-08|Bench|250|2|6');
+        });
+    });
+
+    describe('body chart continuity', () => {
+        test('inserts a null marker after more than seven days without data', () => {
+            const points = [
+                { date: '2026-05-01', weight: 183, weightAvg: 183 },
+                { date: '2026-05-04', weight: 182, weightAvg: 182.5 },
+                { date: '2026-05-20', weight: 181, weightAvg: 181 },
+            ];
+
+            const result = insertChartGapMarkers(points, ['weight', 'weightAvg'], 7);
+
+            expect(result).toHaveLength(4);
+            expect(result[2]).toMatchObject({
+                isDataGap: true,
+                gapDays: 16,
+                weight: null,
+                weightAvg: null,
+            });
+        });
+
+        test('does not break a line for a seven-day interval', () => {
+            const points = [
+                { date: '2026-05-01', weight: 183 },
+                { date: '2026-05-08', weight: 182 },
+            ];
+
+            expect(insertChartGapMarkers(points, ['weight'], 7)).toEqual(points);
         });
     });
 });

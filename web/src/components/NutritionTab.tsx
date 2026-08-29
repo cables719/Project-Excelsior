@@ -1,7 +1,9 @@
 import React from 'react';
-import { Utensils, Plus } from 'lucide-react';
+import { Utensils } from 'lucide-react';
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, ComposedChart, Line, Bar, CartesianGrid, Cell, ReferenceLine } from 'recharts';
 import { NutritionOverview } from './NutritionOverview';
+import { LogType } from '@/lib/types';
+import { ActionTile } from './ui/ActionTile';
 
 interface NutritionTabProps {
     nutritionGraphData: any[];
@@ -9,7 +11,7 @@ interface NutritionTabProps {
     caloriesIn: number;
     proteinIn: number;
     proteinTarget: number;
-    onOpenLogModal: (type: 'weigh-in' | 'lift' | 'cardio' | 'nutrition' | 'eagles-peak') => void;
+    onOpenLogModal: (type: LogType) => void;
 }
 
 export function NutritionTab({ nutritionGraphData, netCalories, caloriesIn, proteinIn, proteinTarget, onOpenLogModal }: NutritionTabProps) {
@@ -18,21 +20,13 @@ export function NutritionTab({ nutritionGraphData, netCalories, caloriesIn, prot
     return (
         <>
             <div className="space-y-6 mb-4">
-                <button
+                <ActionTile
                     onClick={() => onOpenLogModal('nutrition')}
-                    className="w-full bg-zinc-900/50 hover:bg-zinc-800 border border-zinc-800 hover:border-amber-500/30 p-4 rounded-2xl flex items-center justify-between group transition-all"
-                >
-                    <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-amber-500/10 flex items-center justify-center group-hover:scale-110 transition-transform">
-                            <Utensils size={20} className="text-amber-500" />
-                        </div>
-                        <div className="text-left">
-                            <h3 className="text-sm font-bold text-white">Log Meal</h3>
-                            <p className="text-[10px] text-zinc-500">Track calories & macros</p>
-                        </div>
-                    </div>
-                    <Plus size={20} className="text-zinc-600 group-hover:text-white transition-colors" />
-                </button>
+                    description="Track calories & macros"
+                    icon={Utensils}
+                    title="Log Meal"
+                    tone="amber"
+                />
             </div>
 
             <div className="mb-6">
@@ -45,9 +39,10 @@ export function NutritionTab({ nutritionGraphData, netCalories, caloriesIn, prot
                 />
             </div>
 
-            <div className="bg-zinc-900/40 border border-zinc-800/50 rounded-2xl p-6 h-64 relative animate-in fade-in zoom-in-95">
-                <div className="absolute top-4 left-6 text-[10px] font-bold text-zinc-500 uppercase">Fuel Log (Last 14 Days)</div>
-                <div className="absolute top-4 right-6 flex gap-3 text-[9px] font-bold uppercase tracking-wider">
+            <div className="h-72 rounded-2xl border border-zinc-800/50 bg-zinc-900/40 p-4 animate-in fade-in zoom-in-95 sm:p-6">
+                <div className="mb-2 flex min-h-10 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="text-[10px] font-bold uppercase text-zinc-500">Fuel Log (Last 14 Days)</div>
+                    <div className="flex flex-wrap items-center justify-end gap-2 text-[9px] font-bold uppercase tracking-wider sm:gap-3">
                     <div className="flex items-center gap-1 text-zinc-500"><div className="w-2 h-2 bg-zinc-500 rounded-sm"></div> Cal</div>
 
                     {/* Target / Limit Legend */}
@@ -62,10 +57,12 @@ export function NutritionTab({ nutritionGraphData, netCalories, caloriesIn, prot
                         <div className={`w-2 h-2 rounded-full ${showProtein ? 'bg-amber-500' : 'bg-zinc-600'}`}></div>
                         <span className={`text-[9px] font-bold ${showProtein ? 'text-amber-500' : 'text-zinc-500'}`}>Protein</span>
                     </button>
+                    </div>
                 </div>
-                <ResponsiveContainer width="100%" height="100%">
+                <div className="h-[calc(100%-3rem)] sm:h-[calc(100%-2.5rem)]">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
 
-                    <ComposedChart data={nutritionGraphData} margin={{ top: 40, right: 0, left: 0, bottom: 0 }} barGap={0}>
+                    <ComposedChart data={nutritionGraphData} margin={{ top: 4, right: 0, left: 0, bottom: 0 }} barGap={0}>
                         <CartesianGrid vertical={false} stroke="#27272a" />
 
                         {/* X Axis Overlay Trick: Two axes with same data to overlap bars */}
@@ -129,6 +126,7 @@ export function NutritionTab({ nutritionGraphData, netCalories, caloriesIn, prot
                         )}
                     </ComposedChart>
                 </ResponsiveContainer>
+                </div>
             </div>
         </>
     );

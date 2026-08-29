@@ -1,5 +1,3 @@
-
-// Re-trigger build 2
 export const TYPES_VERSION = "1.0";
 export interface Message {
     id: string;
@@ -57,6 +55,18 @@ export interface EaglesPeakLog {
     notes: string;
 }
 
+export type LogType = 'weigh-in' | 'lift' | 'cardio' | 'nutrition' | 'eagles-peak' | 'climbing';
+
+export interface ClimbingLog {
+    date: string;
+    discipline: 'Bouldering' | 'Wall';
+    wallStyle: '' | 'Toprope' | 'Lead';
+    entries: string;
+    total: string;
+    hardest: string;
+    notes: string;
+}
+
 export interface HydrationLog {
     date: string;
     time: string;
@@ -77,11 +87,18 @@ export interface DataContext {
     cardio: Cardio[];
     nutrition: Nutrition[];
     eaglesPeakLogs: EaglesPeakLog[];
+    climbingLogs: ClimbingLog[];
     hydrationLogs: HydrationLog[];
     wellnessLogs: WellnessLog[];
     userProfile?: UserProfile; // New optional profile
     formattedString: string;
     [key: string]: unknown;
+}
+
+export interface AccountFeatures {
+    eaglesPeak: boolean;
+    climbing: boolean;
+    privateModules: boolean;
 }
 
 export interface UserProfile {
@@ -116,6 +133,7 @@ export interface UserProfile {
         hideBodyFat?: boolean;
         hideNutrition?: boolean;
         showEaglesPeak?: boolean;
+        showClimbing?: boolean;
         showWellness?: boolean;
         hydrationTarget?: number; // oz
         enableGZCLP?: boolean;

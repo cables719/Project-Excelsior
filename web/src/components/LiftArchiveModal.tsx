@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Search, Trophy, Database, Calendar, X } from 'lucide-react';
 import { Lift } from '@/lib/types';
 import { normalizeExerciseName } from '@/lib/exercise-aliases';
-import { calculateE1RM, detectTier, detectPRLiftKeys } from '@/lib/analytics';
+import { calculateE1RM, detectTier, detectPRLiftKeys, parseLiftPerformance } from '@/lib/analytics';
 
 interface LiftArchiveModalProps {
     isOpen: boolean;
@@ -26,19 +26,23 @@ export function LiftArchiveModal({ isOpen, onClose, lifts }: LiftArchiveModalPro
         return lifts
             .map(l => {
                 const w = parseFloat(l.weight) || 0;
-                const r = parseFloat(l.reps) || 0;
+                const perf = parseLiftPerformance(l);
+                const r = perf.maxCompletedReps;
                 const s = parseFloat(l.sets) || 0;
                 const canonical = normalizeExerciseName(l.exercise);
                 const isPR = prKeys.has(`${l.date}|${canonical}|${l.weight}|${l.reps}|${l.sets}`);
                 const e1rm = calculateE1RM(w, r);
-                const tier = detectTier(r);
+                const tier = detectTier(perf.targetReps);
+                const actualMatch = l.notes?.match(/actual:\s*([0-9\s,/|-]+)/i);
+                const actualRepsText = actualMatch?.[1]?.trim();
 
                 return {
                     ...l,
                     canonical,
                     weightNum: w,
-                    repsNum: r,
+                    repsNum: perf.targetReps,
                     setsNum: s,
+                    actualRepsText,
                     e1rm,
                     tier,
                     isPR,
@@ -159,7 +163,17 @@ export function LiftArchiveModal({ isOpen, onClose, lifts }: LiftArchiveModalPro
                             {groupedLifts[date].map((lift, i) => {
                                 const isDeload = lift.notes?.toLowerCase().includes('deload');
                                 const isTest = lift.notes?.toLowerCase().includes('1rm test');
-                                const notesToDisplay = lift.notes?.replace(/1rm test/i, '').replace(/deload/i, '').trim();
+                                const isLowGear = lift.notes?.toLowerCase().includes('low gear');
+                                const notesToDisplay = lift.notes
+                                    ?.replace(/1rm test/i, '')
+                                    .replace(/deload/i, '')
+                                    .replace(/low gear/i, '')
+                                    .replace(/fail/i, '')
+                                    .replace(/actual:\s*[0-9\s,/|-]+/i, '')
+                                    .split('|')
+                                    .map(part => part.trim())
+                                    .filter(Boolean)
+                                    .join(' | ');
 
                                 return (
                                     <div key={i} className="flex flex-col py-1.5 border-b border-zinc-800/20 last:border-0 hover:bg-zinc-800/20 px-2 rounded group transition-colors">
@@ -189,6 +203,9 @@ export function LiftArchiveModal({ isOpen, onClose, lifts }: LiftArchiveModalPro
                                                     {isDeload && (
                                                         <span className="text-[8px] px-1 py-0.5 rounded border border-sky-500/30 text-sky-400 bg-sky-500/10 font-bold uppercase">DELOAD</span>
                                                     )}
+                                                    {isLowGear && (
+                                                        <span className="text-[8px] px-1 py-0.5 rounded border border-amber-500/30 text-amber-400 bg-amber-500/10 font-bold uppercase">LOW</span>
+                                                    )}
                                                 </div>
                                             </div>
                                             
@@ -202,6 +219,11 @@ export function LiftArchiveModal({ isOpen, onClose, lifts }: LiftArchiveModalPro
                                         {notesToDisplay && (
                                             <div className="mt-1 text-[10px] text-zinc-500 italic pl-[92px]">
                                                 {notesToDisplay}
+                                            </div>
+                                        )}
+                                        {lift.actualRepsText && (
+                                            <div className="mt-1 text-[10px] text-zinc-500 pl-[92px]">
+                                                Actual: <span className="font-mono text-zinc-300">{lift.actualRepsText}</span>
                                             </div>
                                         )}
                                         {/* Mobile e1RM fallback */}

@@ -28,8 +28,6 @@ export async function POST(req: NextRequest) {
         const filepath = path.join(uploadDir, filename);
         await writeFile(filepath, buffer);
 
-        console.log(`Saved file to ${filepath}`);
-
         return NextResponse.json({ url: `/uploads/${filename}` });
     } catch (error) {
         console.error('Upload error:', error);

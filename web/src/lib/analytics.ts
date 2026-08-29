@@ -112,6 +112,7 @@ export function calculateStreak(data: DataContext): number {
 
 // Epley Formula: Weight * (1 + Reps/30)
 export function calculateE1RM(weight: number, reps: number): number {
+    if (reps < 1) return 0;
     if (reps === 1) return weight;
     // Safety check for NaN or infinite
     if (isNaN(weight) || isNaN(reps) || weight === 0) return 0;
@@ -167,6 +168,26 @@ export function parseLiftPerformance(lift: Lift): LiftPerformance {
     }
 
     const isExplicitFail = notes.includes('fail') || notes.includes('miss');
+
+    // Preferred Active Workout format: "Actual: 3/3/2/0/0".
+    // This keeps target sets/reps intact for GZCLP while preserving true performance.
+    const actualMatch = notes.match(/actual:\s*([0-9\s,/|-]+)/i);
+    if (actualMatch) {
+        const actualReps = actualMatch[1]
+            .split(/[ \t/,-]+/)
+            .map(s => parseInt(s, 10))
+            .filter(n => !isNaN(n));
+
+        if (actualReps.length > 0) {
+            maxCompletedReps = Math.max(...actualReps);
+            totalCompletedReps = actualReps.reduce((sum, reps) => sum + reps, 0);
+            isFail = isExplicitFail ||
+                actualReps.length < targetSets ||
+                actualReps.some(reps => reps < targetReps);
+
+            return { targetSets, targetReps, isFail, maxCompletedReps, totalCompletedReps, isTestedOneRM };
+        }
+    }
 
     // 1. Parse Active Mode
     let activeModeMax = -1;
@@ -371,12 +392,9 @@ export function detectPRLiftKeys(lifts: Lift[]): Set<string> {
         const schemeKey = `${canonical}:${perf.maxCompletedReps}`;
         const prevBest = bestByScheme.get(schemeKey) ?? 0;
 
-        if (w > prevBest) {
+        if (w > prevBest && perf.maxCompletedReps >= perf.targetReps) {
             bestByScheme.set(schemeKey, w);
-            // Only flag as a PR if they actually achieved the target reps for at least one set
-            if (perf.maxCompletedReps >= perf.targetReps) {
-                prKeys.add(`${l.date}|${canonical}|${l.weight}|${l.reps}|${l.sets}`); // Keep original reps/sets for the key string matching
-            }
+            prKeys.add(`${l.date}|${canonical}|${l.weight}|${l.reps}|${l.sets}`); // Keep original reps/sets for the key string matching
         }
     }
     return prKeys;
@@ -489,6 +507,56 @@ export function calculateMovingAverage<T extends { date: string;[key: string]: a
         result[`${String(valueKey)}Avg`] = avg;
         return result as T & { [key: string]: number | null };
     });
+}
+
+export interface ChartGapPoint {
+    date: string;
+    isDataGap: true;
+    gapDays: number;
+    [key: string]: unknown;
+}
+
+/**
+ * Inserts an empty chart point when two observations are more than
+ * `thresholdDays` apart. Recharts treats the null values as a real line break,
+ * while the original observations and their calendar-based averages stay intact.
+ */
+export function insertChartGapMarkers<T extends { date: string;[key: string]: any }>(
+    data: T[],
+    valueKeys: string[],
+    thresholdDays: number = 7
+): Array<T | ChartGapPoint> {
+    if (!data || data.length < 2) return data || [];
+
+    const sorted = [...data].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    const result: Array<T | ChartGapPoint> = [];
+    const msInDay = 86400000;
+
+    sorted.forEach((point, index) => {
+        if (index > 0) {
+            const previousTime = new Date(sorted[index - 1].date).getTime();
+            const currentTime = new Date(point.date).getTime();
+
+            if (!Number.isNaN(previousTime) && !Number.isNaN(currentTime)) {
+                const gapDays = Math.round((currentTime - previousTime) / msInDay);
+                if (gapDays > thresholdDays) {
+                    const gapPoint: ChartGapPoint = {
+                        date: `__data_gap_${index}`,
+                        isDataGap: true,
+                        gapDays,
+                    };
+                    valueKeys.forEach(key => {
+                        gapPoint[key] = null;
+                    });
+                    result.push(gapPoint);
+                }
+            }
+        }
+
+        result.push(point);
+    });
+
+    return result;
 }
 
 export function calculateTDEE(weight: number | undefined | null, bmrOverride: number | undefined | null, tdeeOverride: number | undefined | null, activityLevel: number | undefined | null): number {

@@ -13,6 +13,19 @@ export interface UserStore {
     [email: string]: UserConfig;
 }
 
+export async function getDevUserEmail(): Promise<string | null> {
+    if (process.env.DISABLE_AUTH !== 'true') return null;
+    if (process.env.EXCELSIOR_DEV_EMAIL) return process.env.EXCELSIOR_DEV_EMAIL;
+
+    try {
+        const data = await fs.readFile(STORE_PATH, 'utf-8');
+        const store: UserStore = JSON.parse(data);
+        return Object.keys(store)[0] || null;
+    } catch {
+        return null;
+    }
+}
+
 async function ensureStore() {
     try {
         await fs.access(STORE_PATH);
@@ -21,7 +34,7 @@ async function ensureStore() {
         // so we catch and ignore, falling back to Env Vars
         try {
             await fs.writeFile(STORE_PATH, JSON.stringify({}), 'utf-8');
-        } catch (e) {
+        } catch {
             console.warn('Could not create local user store (read-only fs?). Using Env vars only.');
         }
     }
@@ -41,13 +54,10 @@ export async function getUserConfig(email: string): Promise<UserConfig | null> {
         const cookieName = getCookieName(email);
         const sheetId = cookieStore.get(cookieName)?.value;
 
-        // We log what we found to help debugging Cloud Run issues
-        // console.log(`[UserStore] Looking for cookie ${cookieName}:`, sheetId ? 'FOUND' : 'MISSING');
-
         if (sheetId) {
             return { sheetId };
         }
-    } catch (e) {
+    } catch {
         // Ignore errors (e.g. outside request context)
     }
 
@@ -57,7 +67,7 @@ export async function getUserConfig(email: string): Promise<UserConfig | null> {
         const data = await fs.readFile(STORE_PATH, 'utf-8');
         const store: UserStore = JSON.parse(data);
         return store[email] || null;
-    } catch (e) {
+    } catch {
         return null;
     }
 }
@@ -73,7 +83,7 @@ export async function saveUserConfig(email: string, config: UserConfig): Promise
         const store: UserStore = JSON.parse(data);
         store[email] = config;
         await fs.writeFile(STORE_PATH, JSON.stringify(store, null, 2), 'utf-8');
-    } catch (e) {
+    } catch {
         console.warn('Failed to save user config to disk (likely read-only FS). Ensure GOOGLE_SHEET_ID is set in Env Vars.');
         // We don't throw here to avoid crashing the request, but the data won't persist across restarts unless Env Var is set.
     }

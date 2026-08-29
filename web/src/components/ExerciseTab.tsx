@@ -1,18 +1,21 @@
 import React, { useState } from 'react';
-import { Dumbbell, Heart, Play, Plus, Map, Sparkles, Loader2, RefreshCw, Database } from 'lucide-react';
+import { ArrowRight, Dumbbell, Heart, Map, Sparkles, Loader2, RefreshCw, Database } from 'lucide-react';
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, ComposedChart, Line, CartesianGrid } from 'recharts';
-import { Lift } from '@/lib/types';
+import { Lift, LogType } from '@/lib/types';
 import { processLifts, aggregateDailyBest } from '@/lib/analytics';
 import { WilksGauge } from './WilksGauge';
 import { normalizeExerciseName } from '@/lib/exercise-aliases';
 import { LiftArchiveModal } from './LiftArchiveModal';
+import { PrimaryActionButton } from './ui/PrimaryActionButton';
+import { ActionButton } from './ui/ActionButton';
+import { ActionTile } from './ui/ActionTile';
 
 interface ExerciseTabProps {
     lifts: Lift[];
     currentWeight: string;
     avgWeight?: number;
     preferences?: any;
-    onOpenLogModal: (type: 'weigh-in' | 'lift' | 'cardio' | 'nutrition' | 'eagles-peak') => void;
+    onOpenLogModal: (type: LogType) => void;
     onStartWorkout?: () => void;
     onSuggestBlueprint?: (constraints: string) => void;
     suggestedWorkout?: any;
@@ -137,67 +140,46 @@ export function ExerciseTab({ lifts, currentWeight, avgWeight, preferences, onOp
                         </div>
                     )
                 ) : preferences?.enableGZCLP && (
-                    <button
+                    <PrimaryActionButton
                         onClick={onStartWorkout}
-                        className="w-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 p-4 rounded-2xl flex items-center justify-between group transition-all"
+                        className="w-full sm:w-fit"
+                        icon={<ArrowRight size={15} />}
                     >
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-full bg-emerald-500/20 flex items-center justify-center group-hover:scale-110 transition-transform">
-                                <Play size={20} className="text-emerald-400" />
-                            </div>
-                            <div className="text-left">
-                                <h3 className="text-sm font-bold text-emerald-100">Start Active Workout</h3>
-                                <p className="text-[10px] text-emerald-400/80">Live mode with prediction & timer</p>
-                            </div>
-                        </div>
-                        <Play size={20} className="text-emerald-500/50 group-hover:text-emerald-400 transition-colors" />
-                    </button>
+                        Start workout
+                    </PrimaryActionButton>
                 )}
 
-                <div className="flex gap-4">
-                    <button
+                <div className="flex flex-col gap-3 sm:flex-row">
+                    <ActionTile
                         onClick={() => onOpenLogModal('lift')}
-                        className="flex-1 bg-zinc-900/50 hover:bg-zinc-800 border border-zinc-800 hover:border-emerald-500/30 p-4 rounded-2xl flex items-center justify-between group transition-all"
-                    >
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-full bg-emerald-500/10 flex items-center justify-center group-hover:scale-110 transition-transform">
-                                <Dumbbell size={20} className="text-emerald-500" />
-                            </div>
-                            <div className="text-left">
-                                <h3 className="text-sm font-bold text-white">Log Lift</h3>
-                            </div>
-                        </div>
-                        <Plus size={20} className="text-zinc-600 group-hover:text-white transition-colors" />
-                    </button>
+                        className="flex-1"
+                        icon={Dumbbell}
+                        title="Log Lift"
+                        tone="emerald"
+                    />
 
                     {!preferences?.hideCardio && (
-                        <button
+                        <ActionTile
                             onClick={() => onOpenLogModal('cardio')}
-                            className="flex-1 bg-zinc-900/50 hover:bg-zinc-800 border border-zinc-800 hover:border-blue-500/30 p-4 rounded-2xl flex items-center justify-between group transition-all"
-                        >
-                            <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 rounded-full bg-blue-500/10 flex items-center justify-center group-hover:scale-110 transition-transform">
-                                    <Heart size={20} className="text-blue-500" />
-                                </div>
-                            <div className="text-left">
-                                <h3 className="text-sm font-bold text-white">Log Cardio</h3>
-                            </div>
-                        </div>
-                        <Plus size={20} className="text-zinc-600 group-hover:text-white transition-colors" />
-                    </button>
+                            className="flex-1"
+                            icon={Heart}
+                            title="Log Cardio"
+                            tone="sky"
+                        />
                     )}
                 </div>
 
                 <div className="mt-4">
-                    <button
+                    <ActionButton
                         onClick={() => setIsArchiveOpen(!isArchiveOpen)}
-                        className={`w-full ${isArchiveOpen ? 'bg-zinc-800' : 'bg-zinc-900/30'} hover:bg-zinc-800/50 border border-zinc-800 hover:border-emerald-500/30 p-3 rounded-xl flex items-center justify-center gap-2 group transition-all`}
+                        variant="quiet"
+                        size="sm"
+                        className={`w-full border ${isArchiveOpen ? 'border-emerald-300/25 bg-emerald-300/[0.06]' : 'border-white/[0.07]'}`}
+                        icon={<Database size={16} className={isArchiveOpen ? 'text-emerald-300' : 'text-emerald-300/60'} />}
+                        iconPosition="start"
                     >
-                        <Database size={16} className={`${isArchiveOpen ? 'text-emerald-400' : 'text-emerald-500/70'} group-hover:text-emerald-400 transition-colors`} />
-                        <span className={`text-xs font-bold ${isArchiveOpen ? 'text-white' : 'text-zinc-400'} group-hover:text-emerald-100 transition-colors uppercase tracking-widest`}>
-                            {isArchiveOpen ? 'Close Iron Vault' : 'Open Iron Vault'}
-                        </span>
-                    </button>
+                        {isArchiveOpen ? 'Close Iron Vault' : 'Open Iron Vault'}
+                    </ActionButton>
                 </div>
             </div>
 
@@ -231,7 +213,7 @@ export function ExerciseTab({ lifts, currentWeight, avgWeight, preferences, onOp
                 </div>
 
                 <div className="flex-1 min-h-0">
-                    <ResponsiveContainer width="100%" height="100%">
+                    <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                         <ComposedChart data={processedLiftData} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
                             <CartesianGrid vertical={false} stroke="#27272a" />
                             <XAxis dataKey="date" hide />

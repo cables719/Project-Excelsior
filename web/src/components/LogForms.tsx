@@ -1,16 +1,26 @@
 
 import React, { useState, useRef } from 'react';
-import { Activity, Plus, Scale, Utensils, Dumbbell, Heart, Mountain, Camera } from 'lucide-react';
+import { Scale, Utensils, Dumbbell, Heart, Mountain, Camera } from 'lucide-react';
 import { EaglesPeakForm } from './EaglesPeakForm';
+import { ClimbingForm } from './ClimbingForm';
 
 
-import { DataContext, Lift } from '@/lib/types'; // Import Lift type
-import { detectTier } from '@/lib/analytics'; // Import tier detection
+import { Lift, LogType } from '@/lib/types';
+import { detectTier } from '@/lib/analytics';
 import { normalizeExerciseName, matchesExercise } from '@/lib/exercise-aliases';
+import { ActionButton } from './ui/ActionButton';
+
+const COMMON_FOODS = [
+    "30g protein shake (30g protein, 150 calories)",
+    "Homemade protein shake (60g protein, 400 calories)",
+    "20g protein bar (20g protein, 200 calories)",
+    "Chicken Breast (6oz cooked)",
+    "Greek Yogurt Cup"
+];
 
 interface LogFormsProps {
-    logType: 'weigh-in' | 'lift' | 'cardio' | 'nutrition' | 'eagles-peak';
-    setLogType: (type: 'weigh-in' | 'lift' | 'cardio' | 'nutrition' | 'eagles-peak') => void;
+    logType: LogType;
+    setLogType: (type: LogType) => void;
     lifts?: Lift[]; // Add lifts prop
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     weighInForm: any; setWeighInForm: (val: any) => void;
@@ -24,18 +34,21 @@ interface LogFormsProps {
     isAnalyzing: boolean;
     handleAnalyzeFood: (imageSrc?: string) => void; // Updated signature
     isSubmitting: boolean;
-    handleLogSubmit: (e: React.FormEvent, typeOverride?: 'weigh-in' | 'lift' | 'cardio' | 'nutrition' | 'eagles-peak') => void;
+    handleLogSubmit: (e: React.FormEvent, typeOverride?: LogType) => void;
     preferences?: {
         hideCardio?: boolean;
         hideLifts?: boolean;
         hideBodyFat?: boolean;
         hideNutrition?: boolean;
         showEaglesPeak?: boolean;
+        showClimbing?: boolean;
     };
     logDate: string;
     setLogDate: (date: string) => void;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     onLogEaglesPeak?: (data: any) => Promise<void>;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    onLogClimbing?: (data: any) => Promise<void>;
     hideTabs?: boolean;
 }
 
@@ -48,12 +61,12 @@ export function LogForms({
     foodAnalysis, setFoodAnalysis,
     isAnalyzing, handleAnalyzeFood,
     isSubmitting, handleLogSubmit,
-    preferences, logDate, setLogDate, lifts = [], onLogEaglesPeak,
+    preferences, logDate, setLogDate, lifts = [], onLogEaglesPeak, onLogClimbing,
     hideTabs = false
 }: LogFormsProps) {
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    // Unique Exercises for Datalist — normalized to canonical names
+    // Unique exercises for datalist, normalized to canonical names.
     const uniqueExercises = React.useMemo(() => {
         const set = new Set(lifts.map(l => normalizeExerciseName(l.exercise)));
         return Array.from(set).sort();
@@ -79,17 +92,10 @@ export function LogForms({
     };
 
     // Food Suggestions
-    const commonFoods = [
-        "30g protein shake (30g protein, 150 calories)",
-        "Homemade protein shake (60g protein, 400 calories)",
-        "20g protein bar (20g protein, 200 calories)",
-        "Chicken Breast (6oz cooked)",
-        "Greek Yogurt Cup"
-    ];
     const [showFoodSuggestions, setShowFoodSuggestions] = useState(false);
     const filteredFoods = React.useMemo(() => {
-        if (!foodInput) return commonFoods;
-        return commonFoods.filter(f => f.toLowerCase().includes(foodInput.toLowerCase()));
+        if (!foodInput) return COMMON_FOODS;
+        return COMMON_FOODS.filter(f => f.toLowerCase().includes(foodInput.toLowerCase()));
     }, [foodInput]);
 
     const handleSelectFood = (food: string) => {
@@ -179,6 +185,7 @@ export function LogForms({
                         {logType === 'cardio' && <Heart size={18} className="text-blue-500" />}
                         {logType === 'nutrition' && <Utensils size={18} className="text-amber-500" />}
                         {logType === 'eagles-peak' && <Mountain size={18} className="text-amber-600" />}
+                        {logType === 'climbing' && <Mountain size={18} className="text-cyan-300" />}
                     </div>
                     <div className="flex flex-wrap gap-1 w-full bg-zinc-900 rounded-lg p-1 border border-zinc-800">
                         <button type="button" onClick={() => setLogType('weigh-in')} className={`flex-1 min-w-[70px] py-1.5 text-[10px] font-bold rounded-md transition-all ${logType === 'weigh-in' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-400'}`}>BODY</button>
@@ -193,6 +200,9 @@ export function LogForms({
                         )}
                         {preferences?.showEaglesPeak && (
                             <button type="button" onClick={() => setLogType('eagles-peak')} className={`flex-1 min-w-[70px] py-1.5 text-[10px] font-bold rounded-md transition-all ${logType === 'eagles-peak' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-400'}`}>PEAK</button>
+                        )}
+                        {preferences?.showClimbing && (
+                            <button type="button" onClick={() => setLogType('climbing')} className={`flex-1 min-w-[70px] py-1.5 text-[10px] font-bold rounded-md transition-all ${logType === 'climbing' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-400'}`}>CLIMB</button>
                         )}
                     </div>
                 </div>
@@ -308,7 +318,7 @@ export function LogForms({
                             </div>
                             <input value={liftForm.notes} onChange={e => setLiftForm({ ...liftForm, notes: e.target.value })} className="w-full bg-[#0a0a0a] border border-zinc-800 rounded-lg px-3 py-3 text-sm focus:border-emerald-500/50 focus:outline-none transition-all" placeholder="Notes..." />
                             <div className="flex gap-2 mt-1.5">
-                                {['Deload', '1RM Test'].map(tag => {
+                                {['Deload', 'Low Gear', '1RM Test'].map(tag => {
                                     const isActive = liftForm.notes === tag;
                                     return (
                                         <button
@@ -458,20 +468,17 @@ export function LogForms({
                     )}
 
 
-                    {/* Hide standard submit button for nutrition unless analyzed, OR for eagles-peak (it has its own button) */}
-                    {((logType !== 'nutrition' && logType !== 'eagles-peak') || (logType === 'nutrition' && foodAnalysis)) && (
-                        <button
+                    {/* Hide standard submit button for nutrition unless analyzed, OR for custom forms with their own button */}
+                    {((logType !== 'nutrition' && logType !== 'eagles-peak' && logType !== 'climbing') || (logType === 'nutrition' && foodAnalysis)) && (
+                        <ActionButton
                             type="submit"
                             disabled={isSubmitting}
-                            className={`w-full py-4 text-xs font-bold uppercase tracking-wider rounded-lg transition-all shadow-lg mt-2 transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed
-                                ${logType === 'weigh-in' ? 'bg-purple-600 hover:bg-purple-500 text-white shadow-purple-500/20' : ''}
-                                ${logType === 'lift' ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-500/20' : ''}
-                                ${logType === 'cardio' ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-500/20' : ''}
-                                ${logType === 'nutrition' ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-amber-500/20' : ''}
-                            `}
+                            variant="primary"
+                            size="lg"
+                            className="sticky bottom-0 z-20 mt-2 w-full shadow-2xl shadow-black"
                         >
                             {isSubmitting ? 'Saving...' : 'Save'}
-                        </button>
+                        </ActionButton>
                     )}
                 </form>
 
@@ -483,6 +490,16 @@ export function LogForms({
                             date={logDate}
                             setDate={setLogDate}
                             onSubmit={onLogEaglesPeak}
+                            isSubmitting={isSubmitting}
+                        />
+                    </div>
+                )}
+
+                {logType === 'climbing' && onLogClimbing && (
+                    <div className="pt-2">
+                        <ClimbingForm
+                            date={logDate}
+                            onSubmit={onLogClimbing}
                             isSubmitting={isSubmitting}
                         />
                     </div>

@@ -95,6 +95,26 @@ export function formatDataContext(data: DataContext): string {
         });
     }
 
+    // Climbing
+    if (data.climbingLogs && data.climbingLogs.length > 0) {
+        formattedString += `\n[RECENT CLIMBING]\n`;
+        data.climbingLogs.slice(-10).slice().sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).forEach(l => {
+            const style = l.discipline === 'Wall' && l.wallStyle ? ` ${l.wallStyle}` : '';
+            let attempts = 0;
+            try {
+                const entries = JSON.parse(l.entries || '[]');
+                attempts = Array.isArray(entries)
+                    ? entries.reduce((sum, entry) => sum + (Number(entry?.attempts) || 0), 0)
+                    : 0;
+            } catch {
+                attempts = 0;
+            }
+            const attemptText = attempts > 0 ? `, ${attempts} failed attempts` : '';
+            const notes = l.notes ? `(${l.notes})` : '';
+            formattedString += `- ${l.date}: ${l.discipline}${style}, ${l.total} sends${attemptText}, hardest ${l.hardest || 'n/a'} ${notes}\n`;
+        });
+    }
+
     // Hydration
     if (data.hydrationLogs && data.hydrationLogs.length > 0) {
         formattedString += `\n[RECENT HYDRATION (Last 20 entries)]\n`;

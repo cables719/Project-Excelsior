@@ -1,28 +1,34 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { LogForms } from './LogForms';
-import { Lift } from '@/lib/types';
+import { AccountFeatures, Lift, LogType } from '@/lib/types';
 import { toast } from 'react-hot-toast';
 
 interface LogModalProps {
     isOpen: boolean;
     onClose: () => void;
-    type: 'weigh-in' | 'lift' | 'cardio' | 'nutrition' | 'eagles-peak';
+    type: LogType;
     onSave: (data: any) => Promise<void>;
     preferences?: any;
+    accountFeatures?: AccountFeatures;
     lifts?: Lift[];
 }
 
-export function LogModal({ isOpen, onClose, type, onSave, preferences, lifts = [] }: LogModalProps) {
+export function LogModal({ isOpen, onClose, type, onSave, preferences, accountFeatures = { eaglesPeak: false, climbing: false, privateModules: false }, lifts = [] }: LogModalProps) {
     // Internal State
     const [logType, setLogType] = useState(type);
 
     // Sync internal type with prop when it opens
     React.useEffect(() => {
         if (isOpen) {
-            setLogType(type);
+            const gatedType =
+                (type === 'eagles-peak' && !accountFeatures.eaglesPeak) ||
+                (type === 'climbing' && !accountFeatures.climbing)
+                    ? 'weigh-in'
+                    : type;
+            setLogType(gatedType);
         }
-    }, [isOpen, type]);
+    }, [isOpen, type, accountFeatures.eaglesPeak, accountFeatures.climbing]);
 
     const [logDate, setLogDate] = useState(new Date().toLocaleDateString('en-US'));
 
@@ -184,9 +190,9 @@ export function LogModal({ isOpen, onClose, type, onSave, preferences, lifts = [
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
             <div
-                className="bg-[#09090b] border border-zinc-800 w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+                className="bg-[#09090b] border border-zinc-800 w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-1.5rem)] md:max-h-[90vh]"
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="flex justify-between items-center p-4 border-b border-zinc-800 bg-zinc-900/50">
@@ -196,13 +202,17 @@ export function LogModal({ isOpen, onClose, type, onSave, preferences, lifts = [
                     </button>
                 </div>
 
-                <div className="p-4 overflow-y-auto custom-scrollbar">
+                <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto custom-scrollbar">
                     <LogForms
                         logType={logType}
                         setLogType={setLogType}
                         logDate={logDate} setLogDate={setLogDate}
                         lifts={lifts}
-                        preferences={preferences}
+                        preferences={{
+                            ...preferences,
+                            showEaglesPeak: !!accountFeatures.eaglesPeak && !!preferences?.showEaglesPeak,
+                            showClimbing: !!accountFeatures.climbing && !!preferences?.showClimbing,
+                        }}
 
                         weighInForm={weighInForm} setWeighInForm={setWeighInForm}
                         liftForm={liftForm} setLiftForm={setLiftForm}
@@ -218,6 +228,10 @@ export function LogModal({ isOpen, onClose, type, onSave, preferences, lifts = [
                         // Eagles peak passthrough if needed
                         onLogEaglesPeak={async (data) => {
                             await onSave({ ...data, date: logDate, type: 'eagles-peak' });
+                            onClose();
+                        }}
+                        onLogClimbing={async (data) => {
+                            await onSave({ ...data, date: logDate, type: 'climbing' });
                             onClose();
                         }}
                     />

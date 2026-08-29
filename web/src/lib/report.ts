@@ -92,7 +92,8 @@ export const getWeeklyStats = (data: DataContext, requestDate: Date = new Date()
 
     weekLifts.forEach(l => {
         const w = parseFloat(l.weight);
-        if (!isNaN(w) && w > maxWeight) {
+        const perf = parseLiftPerformance(l);
+        if (!isNaN(w) && perf.maxCompletedReps > 0 && w > maxWeight) {
             maxWeight = w;
             topLift = l;
         }

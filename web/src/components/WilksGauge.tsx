@@ -78,7 +78,7 @@ export function WilksGauge({ currentWeight, lifts }: WilksGaugeProps) {
 
             {/* ── Gauge ── */}
             <div className="h-32 w-full relative mt-4">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                     <PieChart>
                         <Pie
                             data={gaugeData}

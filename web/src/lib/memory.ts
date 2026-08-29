@@ -1,6 +1,5 @@
 import { google } from 'googleapis';
 import { getAuth } from './data';
-import { Message } from './types';
 
 export type StoredMessage = {
     role: 'user' | 'assistant';

@@ -1,6 +1,6 @@
 import { google } from 'googleapis';
-import { DataContext, WeighIn, Lift, Cardio, Nutrition, EaglesPeakLog, UserProfile, HydrationLog, WellnessLog } from './types';
-export type { DataContext, WeighIn, Lift, Cardio, Nutrition, EaglesPeakLog, UserProfile };
+import { DataContext, WeighIn, Lift, Cardio, Nutrition, EaglesPeakLog, ClimbingLog, UserProfile, HydrationLog, WellnessLog } from './types';
+export type { DataContext, WeighIn, Lift, Cardio, Nutrition, EaglesPeakLog, ClimbingLog, UserProfile };
 import { formatDataContext } from './format-context';
 import { DataCache } from './cache';
 import { getUserConfig } from './user-store';
@@ -132,7 +132,6 @@ export async function fetchContext(daysToFetch = 365, sheetIdOverride?: string, 
     // 2. Try Cache
     const cached = DataCache.get(sheetId);
     if (cached && !skipCache) {
-        // console.log('[Data] Serving from Cache');
         return cached;
     }
 
@@ -148,6 +147,7 @@ export async function fetchContext(daysToFetch = 365, sheetIdOverride?: string, 
 
     const sheetTitles = (metaCallback.data.sheets || []).map(s => s.properties?.title || '');
     const hasEaglesPeak = sheetTitles.includes('Eagles Peak');
+    const hasClimbing = sheetTitles.includes('Climbing');
     const hasHydration = sheetTitles.includes('Hydration');
     const hasWellness = sheetTitles.includes('Wellness');
 
@@ -162,12 +162,17 @@ export async function fetchContext(daysToFetch = 365, sheetIdOverride?: string, 
     // Track Indices
     let extraIndexStart = 5;
     let eaglesPeakIndex = -1;
+    let climbingIndex = -1;
     let hydrationIndex = -1;
     let wellnessIndex = -1;
 
     if (hasEaglesPeak) {
         ranges.push('Eagles Peak!A2:L5000');
         eaglesPeakIndex = extraIndexStart++;
+    }
+    if (hasClimbing) {
+        ranges.push('Climbing!A2:G5000');
+        climbingIndex = extraIndexStart++;
     }
     if (hasHydration) {
         ranges.push('Hydration!A1:D5000');
@@ -179,7 +184,7 @@ export async function fetchContext(daysToFetch = 365, sheetIdOverride?: string, 
     }
 
     // [NEW] Dynamic Fetching of Universal Sheets
-    const knownSheets = ['Weigh-ins', 'Lifts', 'Cardio', 'Nutrition', 'User', 'Eagles Peak', 'Hydration', 'Wellness', 'Feedback', 'Memory'];
+    const knownSheets = ['Weigh-ins', 'Lifts', 'Cardio', 'Nutrition', 'User', 'Eagles Peak', 'Climbing', 'Hydration', 'Wellness', 'Feedback', 'Memory', 'CoachNotes'];
     // Filter out known sheets to find "Extras"
     const extraSheets = sheetTitles.filter(t => !knownSheets.includes(t));
 
@@ -204,6 +209,7 @@ export async function fetchContext(daysToFetch = 365, sheetIdOverride?: string, 
 
     // Optional Data
     const eaglesPeakRaw = eaglesPeakIndex !== -1 ? valueRanges[eaglesPeakIndex] : null;
+    const climbingRaw = climbingIndex !== -1 ? valueRanges[climbingIndex] : null;
     const hydrationRaw = hydrationIndex !== -1 ? valueRanges[hydrationIndex] : null;
     const wellnessRaw = wellnessIndex !== -1 ? valueRanges[wellnessIndex] : null;
 
@@ -310,7 +316,20 @@ export async function fetchContext(daysToFetch = 365, sheetIdOverride?: string, 
         }))
         .filter(l => l.date);
 
-    // 8. Parse Hydration
+    // 8. Parse Climbing
+    const climbingLogs: ClimbingLog[] = (climbingRaw?.values || [])
+        .map((row): ClimbingLog => ({
+            date: row[0] || '',
+            discipline: row[1] === 'Wall' ? 'Wall' : 'Bouldering',
+            wallStyle: row[2] === 'Lead' ? 'Lead' : row[2] === 'Toprope' ? 'Toprope' : '',
+            entries: row[3] || '[]',
+            total: row[4] || '',
+            hardest: row[5] || '',
+            notes: row[6] || '',
+        }))
+        .filter(l => l.date);
+
+    // 9. Parse Hydration
     const hydrationLogs: HydrationLog[] = (hydrationRaw?.values || [])
         .map(row => ({
             date: row[0] || '',
@@ -320,7 +339,7 @@ export async function fetchContext(daysToFetch = 365, sheetIdOverride?: string, 
         }))
         .filter(h => h.date && h.date !== 'Date');
 
-    // 9. Parse Wellness
+    // 10. Parse Wellness
     const wellnessLogs: WellnessLog[] = (wellnessRaw?.values || [])
         .map(row => ({
             date: row[0] || '',
@@ -344,6 +363,7 @@ export async function fetchContext(daysToFetch = 365, sheetIdOverride?: string, 
         cardio: recentCardio,
         nutrition: allNutrition.slice(-300), // Increased from 30 to 300 to ensure stats have enough history
         eaglesPeakLogs: eaglesPeakLogs.slice(-10),
+        climbingLogs: climbingLogs.slice(-50),
         hydrationLogs,
         wellnessLogs,
         userProfile,
@@ -398,6 +418,16 @@ export async function appendEaglesPeakLog(data: EaglesPeakLog, sheetIdOverride?:
     ], { sheetIdOverride, autoCreate: true });
 }
 
+export async function appendClimbingLog(data: ClimbingLog, sheetIdOverride?: string): Promise<void> {
+    await appendToSheet('Climbing', 'A:G', [
+        [data.date, data.discipline, data.wallStyle, data.entries, data.total, data.hardest, data.notes]
+    ], {
+        sheetIdOverride,
+        autoCreate: true,
+        headers: [['Date', 'Discipline', 'Wall Style', 'Entries JSON', 'Total Climbs', 'Hardest', 'Notes']]
+    });
+}
+
 export async function appendHydration(data: HydrationLog, sheetId: string): Promise<void> {
     await appendToSheet('Hydration', 'A:D', [
         [data.date, data.time, data.amount, data.source]
@@ -405,9 +435,9 @@ export async function appendHydration(data: HydrationLog, sheetId: string): Prom
 }
 
 export async function appendWellness(data: WellnessLog, sheetId: string): Promise<void> {
-    await appendToSheet('Wellness', 'A:C', [
-        [data.date, data.mood, data.notes]
-    ], { sheetIdOverride: sheetId, autoCreate: true, headers: [['Date', 'Mood (1-5)', 'Notes']] });
+    await appendToSheet('Wellness', 'A:D', [
+        [data.date, data.mood, data.energy, data.notes]
+    ], { sheetIdOverride: sheetId, autoCreate: true, headers: [['Date', 'Mood (1-5)', 'Energy (1-5)', 'Notes']] });
 }
 
 // --- Coach Notes (Clara's personal memory) ---
@@ -423,7 +453,6 @@ export async function appendCoachNote(note: string, sheetId: string, timestamp?:
     });
 
     if (resemblesExisting) {
-        console.log(`[Data] Skipping redundant coach note: ${cleanedNote}`);
         return;
     }
 

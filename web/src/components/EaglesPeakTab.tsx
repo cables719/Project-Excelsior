@@ -1,12 +1,12 @@
 import React from 'react';
 import { Mountain, Plus } from 'lucide-react';
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, ComposedChart, Line, CartesianGrid } from 'recharts';
-import { EaglesPeakLog } from '@/lib/types';
+import { EaglesPeakLog, LogType } from '@/lib/types';
 import { processEaglesPeakData } from '@/lib/analytics';
 
 interface EaglesPeakTabProps {
     eaglesPeakLogs: EaglesPeakLog[];
-    onOpenLogModal: (type: 'weigh-in' | 'lift' | 'cardio' | 'nutrition' | 'eagles-peak') => void;
+    onOpenLogModal: (type: LogType) => void;
 }
 
 export function EaglesPeakTab({ eaglesPeakLogs, onOpenLogModal }: EaglesPeakTabProps) {

@@ -10,6 +10,7 @@ export interface WorkoutSet {
     tier: 'T1' | 'T2' | 'T3';
     restSeconds: number;
     isLinkedToPrevious?: boolean;
+    noteTag?: string;
 }
 
 export interface WorkoutPlan {
@@ -17,23 +18,96 @@ export interface WorkoutPlan {
     sets: WorkoutSet[];
 }
 
+export interface RepScheme {
+    sets: number;
+    reps: number;
+}
+
+export const REP_SCHEMES: Readonly<Record<'T1' | 'T2', readonly RepScheme[]>> = {
+    T1: [
+        { sets: 5, reps: 3 },
+        { sets: 6, reps: 2 },
+        { sets: 10, reps: 1 },
+    ],
+    T2: [
+        { sets: 3, reps: 10 },
+        { sets: 3, reps: 8 },
+        { sets: 3, reps: 6 },
+    ],
+};
+
+export function changeWorkoutRepScheme(set: WorkoutSet, scheme: RepScheme): WorkoutSet {
+    if (set.tier !== 'T1' && set.tier !== 'T2') return set;
+
+    const isAllowed = REP_SCHEMES[set.tier].some(
+        option => option.sets === scheme.sets && option.reps === scheme.reps
+    );
+    if (!isAllowed) return set;
+
+    return {
+        ...set,
+        targetSets: scheme.sets,
+        targetReps: scheme.reps,
+    };
+}
+
 const DAYS = ['A', 'B', 'C', 'D'];
 
-const T1_PROGRESSION = [
-    { sets: 5, reps: 3 },
-    { sets: 6, reps: 2 },
-    { sets: 10, reps: 1 }
-];
+const T1_PROGRESSION = REP_SCHEMES.T1;
 
-const T2_PROGRESSION = [
-    { sets: 3, reps: 10 },
-    { sets: 3, reps: 8 },
-    { sets: 3, reps: 6 }
-];
+const T2_PROGRESSION = REP_SCHEMES.T2;
 
 const T3_PROGRESSION = [
     { sets: 3, reps: 15 } // Static for now, usually AMRAP last set
 ];
+
+const STANDARD_REP_SCHEMES = {
+    T1: { sets: 5, reps: 3 },
+    T2: { sets: 3, reps: 10 },
+    T3: { sets: 3, reps: 15 },
+};
+
+function roundToNearestFive(weight: number) {
+    if (weight <= 0) return 0;
+    return Math.round(weight / 5) * 5;
+}
+
+function isProgramException(lift: Lift) {
+    const notes = lift.notes?.toLowerCase() || '';
+    return notes.includes('deload') || notes.includes('low gear') || notes.includes('1rm test');
+}
+
+function latestWorkingWeight(history: Lift[], set: WorkoutSet) {
+    const latest = history
+        .filter(l => matchesExercise(l.exercise, set.exercise))
+        .filter(l => detectTier(parseFloat(l.reps) || 0) === set.tier)
+        .filter(l => !isProgramException(l))
+        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+
+    return latest ? (parseFloat(latest.weight) || set.targetWeight) : set.targetWeight;
+}
+
+export function applyWorkoutIntensity(
+    history: Lift[],
+    sets: WorkoutSet[],
+    mode: 'deload' | 'low-gear'
+): WorkoutSet[] {
+    const percent = mode === 'deload' ? 0.6 : 0.85;
+    const noteTag = mode === 'deload' ? 'Deload' : 'Low Gear';
+
+    return sets.map(set => {
+        const standard = STANDARD_REP_SCHEMES[set.tier];
+        const baseWeight = latestWorkingWeight(history, set);
+
+        return {
+            ...set,
+            targetWeight: roundToNearestFive(baseWeight * percent),
+            targetSets: standard.sets,
+            targetReps: standard.reps,
+            noteTag,
+        };
+    });
+}
 
 export function predictNextWorkout(history: Lift[]): WorkoutPlan {
     // 1. Determine which Day we are on based on the most recent T1 lifts
@@ -75,7 +149,7 @@ export function predictNextWorkout(history: Lift[]): WorkoutPlan {
         const pastLogs = history
             .filter(l => isMatch(l.exercise))
             .filter(l => detectTier(parseFloat(l.reps) || 0) === tier)
-            .filter(l => !l.notes?.toLowerCase().includes('deload') && !l.notes?.toLowerCase().includes('1rm test'))
+            .filter(l => !isProgramException(l))
             .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
         let targetWeight = 45; // Empty bar default
@@ -84,14 +158,10 @@ export function predictNextWorkout(history: Lift[]): WorkoutPlan {
         const progArray = tier === 'T1' ? T1_PROGRESSION : tier === 'T2' ? T2_PROGRESSION : T3_PROGRESSION;
 
         if (pastLogs.length > 0) {
-            // Find the true working weight by looking at the max of the last 3 entries 
-            // This prevents warmup sets or deloads from tanking the logic.
-            const recentLogs = pastLogs.slice(0, 3);
-            const maxRecentWeight = Math.max(...recentLogs.map(l => parseFloat(l.weight) || 45));
-            const lastLog = recentLogs.find(l => (parseFloat(l.weight) || 45) === maxRecentWeight) || pastLogs[0];
-
-            const lastWeight = maxRecentWeight;
-            const lastSets = parseFloat(lastLog.sets) || 0;
+            // Each history entry represents a completed working lift, so progression
+            // must follow the latest entry rather than an older/heavier entry.
+            const lastLog = pastLogs[0];
+            const lastWeight = parseFloat(lastLog.weight) || 45;
             const lastReps = parseFloat(lastLog.reps) || 0;
 
             const failed = parseLiftPerformance(lastLog).isFail;
@@ -120,14 +190,16 @@ export function predictNextWorkout(history: Lift[]): WorkoutPlan {
         if (normalizeExerciseName(ex) === CANONICAL_EXERCISES.PULLUPS) {
             const pullupLogs = history
                 .filter(l => matchesExercise(l.exercise, CANONICAL_EXERCISES.PULLUPS))
-                .filter(l => !l.notes?.toLowerCase().includes('deload') && !l.notes?.toLowerCase().includes('1rm test'));
+                .filter(l => !isProgramException(l));
 
             let repeatWeight = 0;
             if (pullupLogs.length > 0) {
-                // Max weight at the SAME tier — no +5 progression, no deload contamination
-                const tierSpecific = pullupLogs.filter(l => detectTier(parseFloat(l.reps) || 0) === tier);
+                // Latest weight at the same tier — no +5 progression or deload contamination.
+                const tierSpecific = pullupLogs
+                    .filter(l => detectTier(parseFloat(l.reps) || 0) === tier)
+                    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
                 if (tierSpecific.length > 0) {
-                    repeatWeight = Math.max(...tierSpecific.map(l => parseFloat(l.weight) || 0));
+                    repeatWeight = parseFloat(tierSpecific[0].weight) || 0;
                 } else {
                     // No tier-specific history — use most recent non-deload pullup
                     const sorted = [...pullupLogs].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());

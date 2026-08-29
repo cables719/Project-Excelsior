@@ -6,6 +6,11 @@ import React from 'react';
 import { Dumbbell } from 'lucide-react';
 
 export default function LoginPage() {
+    const handleSignIn = () => {
+        const callbackUrl = new URLSearchParams(window.location.search).get('callbackUrl') || '/';
+        signIn('google', { callbackUrl });
+    };
+
     return (
         <div className="min-h-screen bg-black text-white flex items-center justify-center p-4 relative overflow-hidden">
             {/* Ambient Background */}
@@ -26,7 +31,7 @@ export default function LoginPage() {
 
                     <div className="w-full pt-4">
                         <button
-                            onClick={() => signIn('google', { callbackUrl: '/onboarding' })}
+                            onClick={handleSignIn}
                             className="w-full flex items-center justify-center gap-3 bg-white text-black font-bold py-3.5 rounded-xl hover:bg-zinc-200 transition-all hover:scale-[1.02] active:scale-[0.98]"
                         >
                             <svg className="w-5 h-5" viewBox="0 0 24 24">

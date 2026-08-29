@@ -2,14 +2,14 @@ import React from 'react';
 import { Activity } from 'lucide-react';
 import { StatCard } from './ui/StatCard';
 import { WellnessCard } from './WellnessCard';
-import { Lift, EaglesPeakLog, HydrationLog, WellnessLog } from '@/lib/types';
-import { calculateStreak } from '@/lib/analytics';
+import { AccountFeatures, Lift, EaglesPeakLog, ClimbingLog, HydrationLog, WellnessLog, LogType } from '@/lib/types';
 
 // Tab Sub-components
 import { BodyTab } from './BodyTab';
 import { NutritionTab } from './NutritionTab';
 import { ExerciseTab } from './ExerciseTab';
 import { EaglesPeakTab } from './EaglesPeakTab';
+import { ClimbingTab } from './ClimbingTab';
 import { RecentActivity } from './RecentActivity';
 
 
@@ -24,6 +24,7 @@ interface DashboardProps {
     nutritionGraphData: any[];
     lifts?: Lift[];
     eaglesPeakLogs?: EaglesPeakLog[];
+    climbingLogs?: ClimbingLog[];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     cardio: any[];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -32,7 +33,7 @@ interface DashboardProps {
     nutrition: any[];
 
     // New Modal Handler
-    onOpenLogModal: (type: 'weigh-in' | 'lift' | 'cardio' | 'nutrition' | 'eagles-peak') => void;
+    onOpenLogModal: (type: LogType) => void;
     onStartWorkout?: () => void;
 
     // Wellness Props
@@ -45,6 +46,7 @@ interface DashboardProps {
     onSuggestBlueprint?: (constraints: string) => void;
     suggestedWorkout?: any;
     isSuggestingWorkout?: boolean;
+    accountFeatures?: AccountFeatures;
 
     // Deprecated / unused props can be removed or kept as optional/any for compatibility
     // keeping them loose for now to prevent strict breakages if parent passes them
@@ -54,27 +56,24 @@ interface DashboardProps {
 export function Dashboard({
     currentWeight, currentBF, avgWeight, avgBF, graphData, nutritionGraphData,
     onOpenLogModal, onStartWorkout,
-    netCalories, caloriesIn, proteinIn, proteinTarget, activityBurn, filteredActivity, preferences,
-    lifts = [], eaglesPeakLogs = [], cardio = [], weighIns = [], nutrition = [],
+    netCalories, caloriesIn, proteinIn, proteinTarget, preferences,
+    lifts = [], eaglesPeakLogs = [], climbingLogs = [], cardio = [], weighIns = [], nutrition = [],
     hydrationLogs = [], wellnessLogs = [], onLogHydration = async () => { }, onLogWellness = async () => { },
-    onSuggestBlueprint, suggestedWorkout, isSuggestingWorkout
+    onSuggestBlueprint, suggestedWorkout, isSuggestingWorkout, accountFeatures = { eaglesPeak: false, climbing: false, privateModules: false }
 }: DashboardProps) {
 
-    const [activeGraph, setActiveGraph] = React.useState<'biometrics' | 'nutrition' | 'exercise' | 'eagles-peak' | 'wellness'>('biometrics');
-    const [showEaglesPeak, setShowEaglesPeak] = React.useState(false);
+    const [activeGraph, setActiveGraph] = React.useState<'biometrics' | 'nutrition' | 'exercise' | 'eagles-peak' | 'climbing' | 'wellness'>('biometrics');
+    const showEaglesPeak = !!accountFeatures.eaglesPeak && !!preferences?.showEaglesPeak;
+    const showClimbing = !!accountFeatures.climbing && !!preferences?.showClimbing;
 
-    // Initialize Local Preferences
     React.useEffect(() => {
-        const localEP = localStorage.getItem('show_eagles_peak') === 'true';
-        const isVisible = localEP || !!preferences?.showEaglesPeak;
-
-        setShowEaglesPeak(isVisible);
-
-        // If active graph is EP but it's hidden, switch
-        if (activeGraph === 'eagles-peak' && !isVisible) {
+        if (activeGraph === 'eagles-peak' && !showEaglesPeak) {
             setActiveGraph('biometrics');
         }
-    }, [activeGraph, preferences]);
+        if (activeGraph === 'climbing' && !showClimbing) {
+            setActiveGraph('biometrics');
+        }
+    }, [activeGraph, showEaglesPeak, showClimbing]);
 
     // Safety check: if nutrition hidden preference is on, force Biometrics active
     React.useEffect(() => {
@@ -165,6 +164,15 @@ export function Dashboard({
                                 </button>
                             )}
 
+                            {showClimbing && (
+                                <button
+                                    onClick={() => setActiveGraph('climbing')}
+                                    className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-widest transition-all ${activeGraph === 'climbing' ? 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 shadow-sm' : 'text-zinc-600 hover:text-zinc-400 hover:bg-zinc-900/50 border border-transparent'}`}
+                                >
+                                    Climb
+                                </button>
+                            )}
+
                             {preferences?.showWellness && (
                                 <button
                                     onClick={() => setActiveGraph('wellness')}
@@ -202,6 +210,8 @@ export function Dashboard({
                             />
                         ) : activeGraph === 'eagles-peak' ? (
                             <EaglesPeakTab eaglesPeakLogs={eaglesPeakLogs} onOpenLogModal={onOpenLogModal} />
+                        ) : activeGraph === 'climbing' ? (
+                            <ClimbingTab climbingLogs={climbingLogs} onOpenLogModal={onOpenLogModal} />
                         ) : (
                             /* Wellness */
                             <WellnessCard
@@ -224,6 +234,7 @@ export function Dashboard({
                     cardio={cardio}
                     nutrition={nutrition}
                     eaglesPeakLogs={eaglesPeakLogs}
+                    climbingLogs={climbingLogs}
                     hydrationLogs={hydrationLogs}
                     wellnessLogs={wellnessLogs}
                 />

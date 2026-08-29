@@ -1,13 +1,12 @@
 import { getRecentHistory } from '@/lib/memory';
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
 import { getUserConfig } from "@/lib/user-store";
+import { getRequestUserEmail } from "@/lib/request-user";
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
-    const session = await getServerSession(authOptions);
-    if (!session || !session.user?.email) {
+    const email = await getRequestUserEmail();
+    if (!email) {
         return new Response('Unauthorized', { status: 401 });
     }
 
@@ -15,7 +14,7 @@ export async function GET(req: Request) {
     const limit = parseInt(searchParams.get('limit') || '10');
     const offset = parseInt(searchParams.get('offset') || '0');
 
-    const config = await getUserConfig(session.user.email);
+    const config = await getUserConfig(email);
     if (!config?.sheetId) {
         return Response.json([]);
     }

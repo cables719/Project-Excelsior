@@ -1,13 +1,14 @@
 
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
 import { fetchContext } from "@/lib/data";
 import { getUserConfig } from "@/lib/user-store";
+import { getAccountFeatures } from "@/lib/features";
+import { getRequestUserEmail } from "@/lib/request-user";
 
 export async function GET(req: Request) {
     try {
-        const session = await getServerSession(authOptions);
-        if (!session || !session.user?.email) {
+        const email = await getRequestUserEmail();
+
+        if (!email) {
             return new Response('Unauthorized', { status: 401 });
         }
 
@@ -15,8 +16,7 @@ export async function GET(req: Request) {
         const skipCache = searchParams.get('refresh') === 'true';
 
         // Get User Configuration
-        const config = await getUserConfig(session.user.email);
-        console.log('[API/Data] Config for', session.user.email, ':', config);
+        const config = await getUserConfig(email);
 
         if (!config || !config.sheetId) {
             // New user without sheet? Return empty or signal onboarding needed
@@ -24,9 +24,22 @@ export async function GET(req: Request) {
             return new Response('Setup Required', { status: 428 }); // 428 Precondition Required
         }
 
+        const accountFeatures = getAccountFeatures(email);
         const data = await fetchContext(365, config.sheetId, skipCache);
 
-        return new Response(JSON.stringify(data), {
+        if (!accountFeatures.eaglesPeak) {
+            data.eaglesPeakLogs = [];
+            if (data.userProfile?.preferences) {
+                data.userProfile.preferences.showEaglesPeak = false;
+            }
+        }
+        if (!accountFeatures.climbing) {
+            data.climbingLogs = [];
+            if (data.userProfile?.preferences) {
+                data.userProfile.preferences.showClimbing = false;
+            }
+        }
+        return new Response(JSON.stringify({ ...data, accountFeatures }), {
             headers: { 'Content-Type': 'application/json' }
         });
     } catch (e) {

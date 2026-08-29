@@ -1,22 +1,30 @@
 
 import { updateUserProfile } from '@/lib/data';
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
 import { getUserConfig } from "@/lib/user-store";
+import { getAccountFeatures } from "@/lib/features";
+import { getRequestUserEmail } from "@/lib/request-user";
 
 export async function POST(req: Request) {
     try {
-        const session = await getServerSession(authOptions);
-        if (!session || !session.user?.email) {
+        const email = await getRequestUserEmail();
+        if (!email) {
             return new Response('Unauthorized', { status: 401 });
         }
 
-        const config = await getUserConfig(session.user.email);
+        const config = await getUserConfig(email);
         if (!config || !config.sheetId) {
             return new Response('Setup Required', { status: 428 });
         }
 
         const profile = await req.json();
+        const accountFeatures = getAccountFeatures(email);
+
+        if (!accountFeatures.eaglesPeak && profile?.preferences) {
+            profile.preferences.showEaglesPeak = false;
+        }
+        if (!accountFeatures.climbing && profile?.preferences) {
+            profile.preferences.showClimbing = false;
+        }
         await updateUserProfile(profile, config.sheetId);
         return new Response(JSON.stringify({ success: true }), {
             headers: { 'Content-Type': 'application/json' }

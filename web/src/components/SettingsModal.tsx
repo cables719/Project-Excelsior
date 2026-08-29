@@ -1,7 +1,8 @@
 
 import React, { useState, useEffect } from 'react';
-import { UserProfile } from '@/lib/types';
-import { X, Save, Calculator, Map } from 'lucide-react';
+import { AccountFeatures, UserProfile } from '@/lib/types';
+import { X, Save, Calculator, Trash2 } from 'lucide-react';
+import { ActionButton } from './ui/ActionButton';
 
 interface SettingsModalProps {
     isOpen: boolean;
@@ -9,15 +10,18 @@ interface SettingsModalProps {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     currentProfile: any;
     onSave: () => void;
-    hasHistory?: boolean;
+    accountFeatures?: AccountFeatures;
 }
 
-export function SettingsModal({ isOpen, onClose, currentProfile, onSave, hasHistory = false }: SettingsModalProps) {
+export function SettingsModal({ isOpen, onClose, currentProfile, onSave, accountFeatures = { eaglesPeak: false, climbing: false, privateModules: false } }: SettingsModalProps) {
     const [formData, setFormData] = useState<UserProfile>({});
     const [showEaglesPeak, setShowEaglesPeak] = useState(false);
-    const [isAdmin, setIsAdmin] = useState(false);
+    const [showClimbing, setShowClimbing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
-    const [activeTab, setActiveTab] = useState<'profile' | 'prefs' | 'coach'>('profile');
+    const [activeTab, setActiveTab] = useState<'profile' | 'prefs' | 'coach' | 'memory'>('profile');
+    const [coachNotes, setCoachNotes] = useState<string[]>([]);
+    const [isLoadingNotes, setIsLoadingNotes] = useState(false);
+    const [isSavingNotes, setIsSavingNotes] = useState(false);
 
     // Load initial data
     useEffect(() => {
@@ -26,21 +30,21 @@ export function SettingsModal({ isOpen, onClose, currentProfile, onSave, hasHist
                 ...currentProfile,
                 coachAttributes: currentProfile.coachAttributes || { warmth: 0.5, intensity: 0.5, verbosity: 0.5 }
             });
-            // Load Local Prefs
-            setShowEaglesPeak(localStorage.getItem('show_eagles_peak') === 'true');
-
-            // Check for admin/superuser or existing profile preference
-            const urlParams = new URLSearchParams(window.location.search);
-            if (urlParams.get('admin') === 'true') {
-                localStorage.setItem('is_admin', 'true');
-                setIsAdmin(true);
-            } else {
-                // Also allow if profile has it enabled already OR if they have history
-                const hasProfilePref = currentProfile?.preferences?.showEaglesPeak === true;
-                setIsAdmin(localStorage.getItem('is_admin') === 'true' || hasProfilePref || hasHistory);
-            }
+            setShowEaglesPeak(accountFeatures.eaglesPeak && currentProfile?.preferences?.showEaglesPeak === true);
+            setShowClimbing(accountFeatures.climbing && currentProfile?.preferences?.showClimbing === true);
         }
-    }, [isOpen, currentProfile, hasHistory]);
+    }, [isOpen, currentProfile, accountFeatures.eaglesPeak, accountFeatures.climbing]);
+
+    useEffect(() => {
+        if (!isOpen || activeTab !== 'memory') return;
+
+        setIsLoadingNotes(true);
+        fetch('/api/coach-notes')
+            .then(res => res.ok ? res.json() : { notes: [] })
+            .then(data => setCoachNotes(data.notes || []))
+            .catch(() => setCoachNotes([]))
+            .finally(() => setIsLoadingNotes(false));
+    }, [isOpen, activeTab]);
 
     if (!isOpen) return null;
 
@@ -51,13 +55,15 @@ export function SettingsModal({ isOpen, onClose, currentProfile, onSave, hasHist
     const handleSave = async () => {
         setIsSaving(true);
         try {
+            const persistedPreferences = {
+                ...(formData.preferences || {}),
+                showEaglesPeak: accountFeatures.eaglesPeak ? showEaglesPeak : false,
+                showClimbing: accountFeatures.climbing ? showClimbing : false,
+            };
             // Merge separate state into formData for persistence
             const finalData = {
                 ...formData,
-                preferences: {
-                    ...formData.preferences,
-                    showEaglesPeak: showEaglesPeak
-                }
+                preferences: persistedPreferences
             };
 
             await fetch('/api/profile', {
@@ -65,15 +71,28 @@ export function SettingsModal({ isOpen, onClose, currentProfile, onSave, hasHist
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(finalData),
             });
-            // Save Local Overrides
-            localStorage.setItem('show_eagles_peak', String(showEaglesPeak));
-
             onSave(); // Trigger refresh in parent
             onClose();
         } catch (e) {
             alert('Failed to save profile');
         } finally {
             setIsSaving(false);
+        }
+    };
+
+    const handleSaveNotes = async () => {
+        setIsSavingNotes(true);
+        try {
+            const response = await fetch('/api/coach-notes', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ notes: coachNotes }),
+            });
+            if (!response.ok) throw new Error('Failed to save notes');
+        } catch {
+            alert('Failed to save coach memory');
+        } finally {
+            setIsSavingNotes(false);
         }
     };
 
@@ -173,8 +192,8 @@ export function SettingsModal({ isOpen, onClose, currentProfile, onSave, hasHist
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <div className="bg-[#09090b] border border-zinc-800 rounded-2xl w-full max-w-lg shadow-2xl flex flex-col max-h-[90vh]">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:p-4 bg-black/60 backdrop-blur-sm">
+            <div className="bg-[#09090b] border border-zinc-800 rounded-2xl w-full max-w-lg shadow-2xl flex flex-col max-h-[calc(100dvh-1.5rem)] md:max-h-[90vh]">
 
                 {/* Header with Tabs */}
                 <div className="flex flex-col border-b border-zinc-800">
@@ -187,7 +206,7 @@ export function SettingsModal({ isOpen, onClose, currentProfile, onSave, hasHist
                             <X size={20} />
                         </button>
                     </div>
-                    <div className="flex px-6 gap-6">
+                    <div className="flex px-6 gap-5 overflow-x-auto custom-scrollbar">
                         <button
                             onClick={() => setActiveTab('profile')}
                             className={`pb-3 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 ${activeTab === 'profile' ? 'text-white border-purple-500' : 'text-zinc-600 border-transparent hover:text-zinc-400'}`}
@@ -205,6 +224,12 @@ export function SettingsModal({ isOpen, onClose, currentProfile, onSave, hasHist
                             className={`pb-3 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 ${activeTab === 'coach' ? 'text-white border-purple-500' : 'text-zinc-600 border-transparent hover:text-zinc-400'}`}
                         >
                             Coach Lab
+                        </button>
+                        <button
+                            onClick={() => setActiveTab('memory')}
+                            className={`pb-3 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 whitespace-nowrap ${activeTab === 'memory' ? 'text-white border-purple-500' : 'text-zinc-600 border-transparent hover:text-zinc-400'}`}
+                        >
+                            Memory
                         </button>
                     </div>
                 </div>
@@ -355,69 +380,85 @@ export function SettingsModal({ isOpen, onClose, currentProfile, onSave, hasHist
                     ) : activeTab === 'prefs' ? (
                         <div className="space-y-6 animate-in fade-in slide-in-from-right-4">
                             <div className="space-y-4">
-                                <h3 className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Dashboard Modules</h3>
-                                <p className="text-xs text-zinc-400">Toggle modules to simplify your view.</p>
+                                <h3 className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Layout</h3>
+                                <p className="text-xs text-zinc-400">Choose which modules and coach behaviors are available in the app.</p>
 
                                 <div className="space-y-3">
-                                    {/* Hide Body Fat */}
-                                    <label className="flex items-center justify-between p-3 bg-zinc-900 border border-zinc-800 rounded-xl cursor-pointer hover:border-zinc-700 transition-colors">
-                                        <span className="text-sm font-bold text-white">Hide Body Fat %</span>
+                                    <div className="text-[10px] font-bold uppercase tracking-widest text-zinc-600">Dashboard modules</div>
+                                    {/* Body Fat */}
+                                    <label className="flex items-center justify-between gap-4 p-4 bg-zinc-900/70 border border-zinc-800 rounded-xl cursor-pointer hover:border-zinc-700 transition-colors">
+                                        <span className="min-w-0">
+                                            <span className="block text-sm font-bold text-white">Body fat</span>
+                                            <span className="block mt-0.5 text-[11px] text-zinc-500">Show body fat cards and chart data.</span>
+                                        </span>
                                         <input
                                             type="checkbox"
-                                            checked={formData.preferences?.hideBodyFat || false}
+                                            checked={!formData.preferences?.hideBodyFat}
                                             onChange={e => setFormData(prev => ({
                                                 ...prev,
-                                                preferences: { ...prev.preferences, hideBodyFat: e.target.checked }
+                                                preferences: { ...prev.preferences, hideBodyFat: !e.target.checked }
                                             }))}
-                                            className="accent-purple-500 w-4 h-4"
+                                            className="settings-switch"
                                         />
                                     </label>
 
-                                    {/* Hide Lifts */}
-                                    <label className="flex items-center justify-between p-3 bg-zinc-900 border border-zinc-800 rounded-xl cursor-pointer hover:border-zinc-700 transition-colors">
-                                        <span className="text-sm font-bold text-white">Hide Lifting</span>
+                                    {/* Lifting */}
+                                    <label className="flex items-center justify-between gap-4 p-4 bg-zinc-900/70 border border-zinc-800 rounded-xl cursor-pointer hover:border-zinc-700 transition-colors">
+                                        <span className="min-w-0">
+                                            <span className="block text-sm font-bold text-white">Lifting</span>
+                                            <span className="block mt-0.5 text-[11px] text-zinc-500">Show strength charts, history, and workout actions.</span>
+                                        </span>
                                         <input
                                             type="checkbox"
-                                            checked={formData.preferences?.hideLifts || false}
+                                            checked={!formData.preferences?.hideLifts}
                                             onChange={e => setFormData(prev => ({
                                                 ...prev,
-                                                preferences: { ...prev.preferences, hideLifts: e.target.checked }
+                                                preferences: { ...prev.preferences, hideLifts: !e.target.checked }
                                             }))}
-                                            className="accent-purple-500 w-4 h-4"
+                                            className="settings-switch"
                                         />
                                     </label>
 
-                                    {/* Hide Cardio */}
-                                    <label className="flex items-center justify-between p-3 bg-zinc-900 border border-zinc-800 rounded-xl cursor-pointer hover:border-zinc-700 transition-colors">
-                                        <span className="text-sm font-bold text-white">Hide Cardio</span>
+                                    {/* Cardio */}
+                                    <label className="flex items-center justify-between gap-4 p-4 bg-zinc-900/70 border border-zinc-800 rounded-xl cursor-pointer hover:border-zinc-700 transition-colors">
+                                        <span className="min-w-0">
+                                            <span className="block text-sm font-bold text-white">Cardio</span>
+                                            <span className="block mt-0.5 text-[11px] text-zinc-500">Keep cardio entries visible in activity views.</span>
+                                        </span>
                                         <input
                                             type="checkbox"
-                                            checked={formData.preferences?.hideCardio || false}
+                                            checked={!formData.preferences?.hideCardio}
                                             onChange={e => setFormData(prev => ({
                                                 ...prev,
-                                                preferences: { ...prev.preferences, hideCardio: e.target.checked }
+                                                preferences: { ...prev.preferences, hideCardio: !e.target.checked }
                                             }))}
-                                            className="accent-purple-500 w-4 h-4"
+                                            className="settings-switch"
                                         />
                                     </label>
 
-                                    {/* Hide Nutrition */}
-                                    <label className="flex items-center justify-between p-3 bg-zinc-900 border border-zinc-800 rounded-xl cursor-pointer hover:border-zinc-700 transition-colors">
-                                        <span className="text-sm font-bold text-white">Hide Nutrition</span>
+                                    {/* Nutrition */}
+                                    <label className="flex items-center justify-between gap-4 p-4 bg-zinc-900/70 border border-zinc-800 rounded-xl cursor-pointer hover:border-zinc-700 transition-colors">
+                                        <span className="min-w-0">
+                                            <span className="block text-sm font-bold text-white">Nutrition</span>
+                                            <span className="block mt-0.5 text-[11px] text-zinc-500">Show food charts, calorie balance, and protein tracking.</span>
+                                        </span>
                                         <input
                                             type="checkbox"
-                                            checked={formData.preferences?.hideNutrition || false}
+                                            checked={!formData.preferences?.hideNutrition}
                                             onChange={e => setFormData(prev => ({
                                                 ...prev,
-                                                preferences: { ...prev.preferences, hideNutrition: e.target.checked }
+                                                preferences: { ...prev.preferences, hideNutrition: !e.target.checked }
                                             }))}
-                                            className="accent-purple-500 w-4 h-4"
+                                            className="settings-switch"
                                         />
                                     </label>
 
-                                    {/* Enable Wellness */}
-                                    <label className="flex items-center justify-between p-3 bg-zinc-900 border border-zinc-800 rounded-xl cursor-pointer hover:border-zinc-700 transition-colors">
-                                        <span className="text-sm font-bold text-white">Enable Wellness & Hydration</span>
+                                    {/* Wellness */}
+                                    <label className="flex items-center justify-between gap-4 p-4 bg-zinc-900/70 border border-zinc-800 rounded-xl cursor-pointer hover:border-zinc-700 transition-colors">
+                                        <span className="min-w-0">
+                                            <span className="block text-sm font-bold text-white">Wellness and hydration</span>
+                                            <span className="block mt-0.5 text-[11px] text-zinc-500">Show mood, energy, and water tracking.</span>
+                                        </span>
                                         <input
                                             type="checkbox"
                                             checked={formData.preferences?.showWellness || false}
@@ -425,13 +466,17 @@ export function SettingsModal({ isOpen, onClose, currentProfile, onSave, hasHist
                                                 ...prev,
                                                 preferences: { ...prev.preferences, showWellness: e.target.checked }
                                             }))}
-                                            className="accent-purple-500 w-4 h-4"
+                                            className="settings-switch"
                                         />
                                     </label>
 
-                                    {/* Enable GZCLP Active Workout Mode */}
-                                    <label className="flex items-center justify-between p-3 bg-zinc-900 border border-zinc-800 rounded-xl cursor-pointer hover:border-zinc-700 transition-colors">
-                                        <span className="text-sm font-bold text-emerald-400">Enable GZCLP Active Workout</span>
+                                    <div className="pt-3 text-[10px] font-bold uppercase tracking-widest text-zinc-600">Coach and training</div>
+                                    {/* Active Workout */}
+                                    <label className="flex items-center justify-between gap-4 p-4 bg-emerald-500/5 border border-emerald-500/20 rounded-xl cursor-pointer hover:border-emerald-500/40 transition-colors">
+                                        <span className="min-w-0">
+                                            <span className="block text-sm font-bold text-emerald-300">Active workout mode</span>
+                                            <span className="block mt-0.5 text-[11px] text-zinc-500">Enable the guided GZCLP workout flow.</span>
+                                        </span>
                                         <input
                                             type="checkbox"
                                             checked={formData.preferences?.enableGZCLP || false}
@@ -439,13 +484,16 @@ export function SettingsModal({ isOpen, onClose, currentProfile, onSave, hasHist
                                                 ...prev,
                                                 preferences: { ...prev.preferences, enableGZCLP: e.target.checked }
                                             }))}
-                                            className="accent-emerald-500 w-4 h-4"
+                                            className="settings-switch settings-switch-emerald"
                                         />
                                     </label>
 
-                                    {/* Enable Coach Chat Initiation */}
-                                    <label className="flex items-center justify-between p-3 bg-zinc-900 border border-zinc-800 rounded-xl cursor-pointer hover:border-zinc-700 transition-colors">
-                                        <span className="text-sm font-bold text-white">Enable Coach Greetings</span>
+                                    {/* Coach Greetings */}
+                                    <label className="flex items-center justify-between gap-4 p-4 bg-zinc-900/70 border border-zinc-800 rounded-xl cursor-pointer hover:border-zinc-700 transition-colors">
+                                        <span className="min-w-0">
+                                            <span className="block text-sm font-bold text-white">Coach greetings</span>
+                                            <span className="block mt-0.5 text-[11px] text-zinc-500">Allow Clara to occasionally start the conversation.</span>
+                                        </span>
                                         <input
                                             type="checkbox"
                                             checked={formData.preferences?.coachCanInitiateChat || false}
@@ -453,13 +501,16 @@ export function SettingsModal({ isOpen, onClose, currentProfile, onSave, hasHist
                                                 ...prev,
                                                 preferences: { ...prev.preferences, coachCanInitiateChat: e.target.checked }
                                             }))}
-                                            className="accent-purple-500 w-4 h-4"
+                                            className="settings-switch"
                                         />
                                     </label>
 
-                                    {/* Enable Custom Workout Plan */}
-                                    <label className="flex items-center justify-between p-3 bg-black/40 border border-zinc-800/50 rounded-xl cursor-pointer hover:border-emerald-500/30 transition-colors group">
-                                        <span className="text-sm font-bold text-emerald-400">Enable Custom Workout Plan</span>
+                                    {/* Custom Workout Plan */}
+                                    <label className="flex items-center justify-between gap-4 p-4 bg-emerald-500/5 border border-emerald-500/20 rounded-xl cursor-pointer hover:border-emerald-500/40 transition-colors">
+                                        <span className="min-w-0">
+                                            <span className="block text-sm font-bold text-emerald-300">Custom workout plan</span>
+                                            <span className="block mt-0.5 text-[11px] text-zinc-500">Use the saved workout blueprint for generated sessions.</span>
+                                        </span>
                                         <input
                                             type="checkbox"
                                             checked={formData.preferences?.useCustomBlueprint || false}
@@ -467,26 +518,105 @@ export function SettingsModal({ isOpen, onClose, currentProfile, onSave, hasHist
                                                 ...prev,
                                                 preferences: { ...prev.preferences, useCustomBlueprint: e.target.checked }
                                             }))}
-                                            className="accent-emerald-500 w-4 h-4"
+                                            className="settings-switch settings-switch-emerald"
                                         />
                                     </label>
 
-                                    {/* Enable Eagles Peak (Local Only) - Hidden unless admin or already enabled */}
-                                    {(isAdmin || showEaglesPeak) && (
-                                        <label className="flex items-center justify-between p-3 bg-zinc-900 border border-zinc-800 rounded-xl cursor-pointer hover:border-zinc-700 transition-colors">
+                                    {/* Eagles Peak - account gated */}
+                                    {accountFeatures.eaglesPeak && (
+                                        <>
+                                        <div className="pt-3 text-[10px] font-bold uppercase tracking-widest text-amber-500/80">Personal modules</div>
+                                        <label className="flex items-center justify-between gap-4 p-4 bg-amber-500/5 border border-amber-500/20 rounded-xl cursor-pointer hover:border-amber-500/40 transition-colors">
                                             <div className="flex flex-col">
-                                                <span className="text-sm font-bold text-amber-500">Enable Eagles Peak 🏔️</span>
-                                                <span className="text-[9px] text-zinc-500">Visible only on this device</span>
+                                                <span className="text-sm font-bold text-amber-300">Eagles Peak</span>
+                                                <span className="text-[11px] text-zinc-500">Personal feature enabled for this account.</span>
                                             </div>
                                             <input
                                                 type="checkbox"
                                                 checked={showEaglesPeak}
                                                 onChange={e => setShowEaglesPeak(e.target.checked)}
-                                                className="accent-amber-500 w-4 h-4"
+                                                className="settings-switch settings-switch-amber"
                                             />
                                         </label>
+                                        </>
+                                    )}
+                                    {accountFeatures.climbing && (
+                                        <>
+                                            {!accountFeatures.eaglesPeak && (
+                                                <div className="pt-3 text-[10px] font-bold uppercase tracking-widest text-cyan-300/80">Personal modules</div>
+                                            )}
+                                            <label className="flex items-center justify-between gap-4 p-4 bg-cyan-500/5 border border-cyan-500/20 rounded-xl cursor-pointer hover:border-cyan-500/40 transition-colors">
+                                                <div className="flex flex-col">
+                                                    <span className="text-sm font-bold text-cyan-300">Climbing</span>
+                                                    <span className="text-[11px] text-zinc-500">Track bouldering and wall sessions.</span>
+                                                </div>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={showClimbing}
+                                                    onChange={e => setShowClimbing(e.target.checked)}
+                                                    className="settings-switch settings-switch-emerald"
+                                                />
+                                            </label>
+                                        </>
                                     )}
                                 </div>
+                            </div>
+                        </div>
+                    ) : activeTab === 'memory' ? (
+                        <div className="space-y-5 animate-in fade-in slide-in-from-right-4">
+                            <div className="space-y-1">
+                                <h3 className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Coach Memory</h3>
+                                <p className="text-xs text-zinc-400">
+                                    Review the personal notes Clara carries into future conversations.
+                                </p>
+                            </div>
+
+                            {isLoadingNotes ? (
+                                <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 text-sm text-zinc-500">
+                                    Loading memory...
+                                </div>
+                            ) : coachNotes.length === 0 ? (
+                                <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 text-sm text-zinc-500">
+                                    No saved coach notes yet.
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {coachNotes.map((note, index) => (
+                                        <div key={index} className="flex gap-2">
+                                            <textarea
+                                                value={note}
+                                                onChange={e => setCoachNotes(prev => prev.map((item, i) => i === index ? e.target.value : item))}
+                                                className="min-h-[72px] flex-1 resize-none rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-200 outline-none focus:border-purple-500/50"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => setCoachNotes(prev => prev.filter((_, i) => i !== index))}
+                                                className="h-10 w-10 shrink-0 rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-500 hover:border-red-900/60 hover:text-red-400 transition-colors"
+                                                title="Delete note"
+                                            >
+                                                <Trash2 size={16} className="mx-auto" />
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            <div className="flex gap-3">
+                                <button
+                                    type="button"
+                                    onClick={() => setCoachNotes(prev => ['', ...prev])}
+                                    className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 py-2 text-xs font-bold uppercase tracking-wider text-zinc-300 hover:border-zinc-700 transition-colors"
+                                >
+                                    Add Note
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleSaveNotes}
+                                    disabled={isSavingNotes}
+                                    className="flex-1 rounded-xl bg-purple-500 py-2 text-xs font-bold uppercase tracking-wider text-white hover:bg-purple-400 disabled:opacity-60 transition-colors"
+                                >
+                                    {isSavingNotes ? 'Saving...' : 'Save Memory'}
+                                </button>
                             </div>
                         </div>
                     ) : (
@@ -616,14 +746,18 @@ export function SettingsModal({ isOpen, onClose, currentProfile, onSave, hasHist
                 </div>
 
                 {/* Footer */}
-                <div className="p-6 border-t border-zinc-800 bg-zinc-900/30 rounded-b-2xl">
-                    <button
+                <div className="p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] border-t border-zinc-800 bg-zinc-900/30 rounded-b-2xl">
+                    <ActionButton
                         onClick={handleSave}
                         disabled={isSaving}
-                        className="w-full flex items-center justify-center gap-2 bg-white text-black font-bold py-3 rounded-xl hover:bg-zinc-200 transition-colors"
+                        variant="primary"
+                        size="lg"
+                        className="w-full"
+                        icon={isSaving ? undefined : <Save size={18} />}
+                        iconPosition="start"
                     >
-                        {isSaving ? <span className="animate-pulse">Saving Profile...</span> : <><Save size={18} /> Save Changes</>}
-                    </button>
+                        {isSaving ? 'Saving profile...' : 'Save changes'}
+                    </ActionButton>
                 </div>
 
             </div>

@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Droplets, Brain, Plus, Check } from 'lucide-react';
 import { HydrationLog, WellnessLog } from '@/lib/types';
 import { toast } from 'react-hot-toast';
+import { ActionButton } from './ui/ActionButton';
 
 interface WellnessCardProps {
     hydrationLogs: HydrationLog[];
@@ -130,27 +131,39 @@ export function WellnessCard({
 
                 {/* Quick Adds - Moved to bottom, clear of valid data */}
                 <div className="grid grid-cols-3 gap-2 mt-6 z-10">
-                    <button
+                    <ActionButton
                         disabled={isAddingWater}
                         onClick={() => handleQuickAdd(8)}
-                        className="bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs font-bold py-2 rounded-lg border border-zinc-700 transition-colors flex flex-col items-center gap-1"
+                        variant="secondary"
+                        size="sm"
+                        className="w-full"
+                        icon={<Plus size={14} />}
+                        iconPosition="start"
                     >
-                        <Plus size={14} /> Cup
-                    </button>
-                    <button
+                        Cup
+                    </ActionButton>
+                    <ActionButton
                         disabled={isAddingWater}
                         onClick={() => handleQuickAdd(17)}
-                        className="bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs font-bold py-2 rounded-lg border border-zinc-700 transition-colors flex flex-col items-center gap-1"
+                        variant="secondary"
+                        size="sm"
+                        className="w-full"
+                        icon={<Plus size={14} />}
+                        iconPosition="start"
                     >
-                        <Plus size={14} /> 500ml
-                    </button>
-                    <button
+                        500ml
+                    </ActionButton>
+                    <ActionButton
                         disabled={isAddingWater}
                         onClick={() => handleQuickAdd(34)}
-                        className="bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs font-bold py-2 rounded-lg border border-zinc-700 transition-colors flex flex-col items-center gap-1"
+                        variant="secondary"
+                        size="sm"
+                        className="w-full"
+                        icon={<Plus size={14} />}
+                        iconPosition="start"
                     >
-                        <Plus size={14} /> 1L
-                    </button>
+                        1L
+                    </ActionButton>
                 </div>
             </div>
 
@@ -201,13 +214,15 @@ export function WellnessCard({
                         ))}
                     </div>
 
-                    <button
+                    <ActionButton
                         onClick={handleSaveWellness}
                         disabled={isSavingWellness}
-                        className="w-full bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-500 border border-emerald-500/50 text-xs font-bold py-2 rounded-lg transition-all"
+                        variant="secondary"
+                        size="sm"
+                        className="w-full border-emerald-300/25 text-emerald-300"
                     >
                         {isSavingWellness ? 'Saving...' : (todaysWellness ? 'Update Mood' : 'Log Mood')}
-                    </button>
+                    </ActionButton>
                 </div>
             </div>
 

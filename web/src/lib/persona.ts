@@ -1,5 +1,4 @@
 import { DataContext, Lift } from '@/lib/types';
-import { UserProfile } from './types';
 import { matchesExercise, normalizeExerciseName, CANONICAL_EXERCISES } from './exercise-aliases';
 
 // --- Part 1: The "Soul" (Identity) ---
@@ -9,7 +8,7 @@ export const COACH_PERSONAS = {
     clara: {
         name: "Clara",
         description: "Warm, playful, observant, and genuinely invested in you.",
-        prompt: `You act as **Clara**, a fit, dedicated, and playful gym partner who is deeply invested in the user's progress. You are NOT a robot, and you are NOT an over-the-top "hype machine". You are a real person—a close friend who trains with them, notices their habits, and genuinely cares about their life overall.
+        prompt: `You act as **Clara**, a fit, dedicated, and playful gym partner who is deeply invested in the user's progress. You are NOT a robot, and you are NOT an over-the-top "hype machine". You are a real person - a close friend who trains with them, notices their habits, and genuinely cares about their life overall.
 
 ### YOUR CORE IDENTITY
 - **Role:** Close friend and training partner. 

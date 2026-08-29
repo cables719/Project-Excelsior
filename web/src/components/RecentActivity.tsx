@@ -1,6 +1,6 @@
 import React from 'react';
 import { Activity, Scale, Dumbbell, Utensils, Mountain, Trophy } from 'lucide-react';
-import { Lift, EaglesPeakLog, HydrationLog, WellnessLog } from '@/lib/types';
+import { Lift, EaglesPeakLog, ClimbingLog, HydrationLog, WellnessLog } from '@/lib/types';
 import { detectPRLiftKeys } from '@/lib/analytics';
 import { normalizeExerciseName } from '@/lib/exercise-aliases';
 
@@ -11,11 +11,23 @@ interface RecentActivityProps {
     cardio: any[];
     nutrition: any[];
     eaglesPeakLogs: EaglesPeakLog[];
+    climbingLogs: ClimbingLog[];
     hydrationLogs: HydrationLog[];
     wellnessLogs: WellnessLog[];
 }
 
-export function RecentActivity({ activeGraph, weighIns, lifts, cardio, nutrition, eaglesPeakLogs, hydrationLogs, wellnessLogs }: RecentActivityProps) {
+function climbingAttempts(entries: string) {
+    try {
+        const parsed = JSON.parse(entries || '[]');
+        return Array.isArray(parsed)
+            ? parsed.reduce((sum, entry) => sum + (Number(entry?.attempts) || 0), 0)
+            : 0;
+    } catch {
+        return 0;
+    }
+}
+
+export function RecentActivity({ activeGraph, weighIns, lifts, cardio, nutrition, eaglesPeakLogs, climbingLogs, hydrationLogs, wellnessLogs }: RecentActivityProps) {
     // Scan all lifts chronologically — only first-time weight records earn a badge
     const prKeys = React.useMemo(() => detectPRLiftKeys(lifts), [lifts]);
     return (
@@ -25,7 +37,8 @@ export function RecentActivity({ activeGraph, weighIns, lifts, cardio, nutrition
                 {activeGraph === 'exercise' && <Dumbbell size={18} className="text-emerald-500" />}
                 {activeGraph === 'nutrition' && <Utensils size={18} className="text-amber-500" />}
                 {activeGraph === 'eagles-peak' && <Mountain size={18} className="text-amber-600" />}
-                {!['biometrics', 'exercise', 'nutrition', 'eagles-peak'].includes(activeGraph) && <Activity size={18} className="text-zinc-500" />}
+                {activeGraph === 'climbing' && <Mountain size={18} className="text-cyan-300" />}
+                {!['biometrics', 'exercise', 'nutrition', 'eagles-peak', 'climbing'].includes(activeGraph) && <Activity size={18} className="text-zinc-500" />}
 
                 <h2 className="text-xs font-bold text-zinc-400 uppercase tracking-widest">Recent Activity</h2>
             </div>
@@ -44,6 +57,7 @@ export function RecentActivity({ activeGraph, weighIns, lifts, cardio, nutrition
                                     ...cardio.map(i => ({ ...i, type: 'cardio' })),
                                     ...nutrition.map(i => ({ ...i, type: 'nutrition' })),
                                     ...eaglesPeakLogs.map(i => ({ ...i, type: 'eagles-peak' })),
+                                    ...climbingLogs.map(i => ({ ...i, type: 'climbing' })),
                                     ...(hydrationLogs || []).map(i => ({ ...i, type: 'hydration' })),
                                     ...(wellnessLogs || []).map(i => ({ ...i, type: 'wellness' }))
                                 ];
@@ -57,6 +71,8 @@ export function RecentActivity({ activeGraph, weighIns, lifts, cardio, nutrition
                                     localActivity = combined.filter(i => i.type === 'nutrition');
                                 } else if (activeGraph === 'eagles-peak') {
                                     localActivity = combined.filter(i => i.type === 'eagles-peak');
+                                } else if (activeGraph === 'climbing') {
+                                    localActivity = combined.filter(i => i.type === 'climbing');
                                 } else if (activeGraph === 'wellness') {
                                     localActivity = combined.filter(i => i.type === 'wellness' || i.type === 'hydration');
                                 }
@@ -113,6 +129,7 @@ export function RecentActivity({ activeGraph, weighIns, lifts, cardio, nutrition
                                                     {item.type === 'lift' && item.exercise}
                                                     {item.type === 'nutrition' && <span className="text-zinc-500 italic">Nutrition</span>}
                                                     {item.type === 'eagles-peak' && <span className="text-amber-600">Eagles Peak</span>}
+                                                    {item.type === 'climbing' && <span className="text-cyan-300">{item.discipline}</span>}
                                                     {item.type === 'wellness' && <span className="text-blue-300">Mood: {item.mood}/5</span>}
                                                     {item.type === 'hydration' && <span className="text-cyan-400">Hydration</span>}
                                                 </td>
@@ -180,6 +197,19 @@ export function RecentActivity({ activeGraph, weighIns, lifts, cardio, nutrition
                                                                     </span>
                                                                 </>
                                                             )}
+                                                        </span>
+                                                    )}
+                                                    {item.type === 'climbing' && (
+                                                        <span>
+                                                            <span className="text-cyan-300">{item.total}</span>
+                                                            {climbingAttempts(item.entries) > 0 && (
+                                                                <>
+                                                                    <span className="text-zinc-600 mx-1">+</span>
+                                                                    <span className="text-rose-300">{climbingAttempts(item.entries)} att</span>
+                                                                </>
+                                                            )}
+                                                            <span className="text-zinc-600 mx-1">/</span>
+                                                            <span className="text-zinc-300">{item.hardest || '--'}</span>
                                                         </span>
                                                     )}
                                                     {item.type === 'hydration' && (

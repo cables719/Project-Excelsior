@@ -1,8 +1,41 @@
 import { expect, test, describe } from 'vitest';
-import { predictNextWorkout } from './gzclp-engine';
+import { applyWorkoutIntensity, changeWorkoutRepScheme, predictNextWorkout, WorkoutSet } from './gzclp-engine';
 import { Lift } from './types';
 
 describe('GZCLP Engine', () => {
+    test('allows only the defined T1 and T2 rep schemes without changing the rest of the prescription', () => {
+        const t1: WorkoutSet = {
+            exercise: 'Squat',
+            targetWeight: 295,
+            targetSets: 5,
+            targetReps: 3,
+            tier: 'T1',
+            restSeconds: 180,
+            noteTag: 'Low Gear',
+        };
+        const t2: WorkoutSet = {
+            exercise: 'Bench',
+            targetWeight: 205,
+            targetSets: 3,
+            targetReps: 10,
+            tier: 'T2',
+            restSeconds: 120,
+        };
+
+        expect(changeWorkoutRepScheme(t1, { sets: 10, reps: 1 })).toMatchObject({
+            targetWeight: 295,
+            targetSets: 10,
+            targetReps: 1,
+            noteTag: 'Low Gear',
+        });
+        expect(changeWorkoutRepScheme(t2, { sets: 3, reps: 6 })).toMatchObject({
+            targetWeight: 205,
+            targetSets: 3,
+            targetReps: 6,
+        });
+        expect(changeWorkoutRepScheme(t1, { sets: 4, reps: 4 })).toBe(t1);
+    });
+
     test('predicts Day B when last T1 is Squat', () => {
         const history: Lift[] = [
             { date: '2025-02-01', exercise: 'Squat', sets: '5', reps: '3', weight: '200', notes: '' }
@@ -48,6 +81,23 @@ describe('GZCLP Engine', () => {
         expect(squatSet?.targetReps).toBe(2);
     });
 
+    test('uses the most recent working lift when a newer session lowers the weight', () => {
+        const history: Lift[] = [
+            { date: '2025-02-12', exercise: 'Deadlift', sets: '5', reps: '3', weight: '300', notes: '' }, // Triggers Day A
+            { date: '2025-02-10', exercise: 'Squat', sets: '5', reps: '3', weight: '185', notes: 'Actual: 3/3/3/3/3' },
+            { date: '2025-02-03', exercise: 'Squat', sets: '5', reps: '3', weight: '225', notes: 'Actual: 3/3/3/3/3' }
+        ];
+
+        const plan = predictNextWorkout(history);
+        const squatSet = plan.sets.find(s => s.exercise === 'Squat');
+
+        expect(squatSet).toMatchObject({
+            targetWeight: 190,
+            targetSets: 5,
+            targetReps: 3,
+        });
+    });
+
     test('pullups inherit the target sets and reps of their tier', () => {
         const history: Lift[] = [
             { date: '2025-02-01', exercise: 'Deadlift', sets: '5', reps: '3', weight: '300', notes: '' }, // Triggers Day A
@@ -69,5 +119,75 @@ describe('GZCLP Engine', () => {
         expect(pullupSet?.targetReps).toBe(3);
         // Weight should be max history weight (30).
         expect(pullupSet?.targetWeight).toBe(30);
+    });
+
+    test('pullups repeat the most recent tier-specific weight instead of the largest weight', () => {
+        const history: Lift[] = [
+            { date: '2025-02-12', exercise: 'Deadlift', sets: '5', reps: '3', weight: '300', notes: '' }, // Triggers Day A
+            { date: '2025-02-10', exercise: 'Pullups', sets: '5', reps: '3', weight: '25', notes: 'Actual: 3/3/3/3/3' },
+            { date: '2025-02-03', exercise: 'Pullups', sets: '5', reps: '3', weight: '40', notes: 'Actual: 3/3/3/3/3' }
+        ];
+
+        const plan = predictNextWorkout(history);
+        const pullupSet = plan.sets.find(s => s.exercise === 'Pullups');
+
+        expect(pullupSet?.targetWeight).toBe(25);
+    });
+
+    test('deload converts planned sets to standard reps at 60 percent of latest working weight', () => {
+        const history: Lift[] = [
+            { date: '2025-02-10', exercise: 'Squat', sets: '6', reps: '2', weight: '250', notes: '' },
+            { date: '2025-02-09', exercise: 'Bench', sets: '3', reps: '8', weight: '180', notes: '' }
+        ];
+        const sets: WorkoutSet[] = [
+            { exercise: 'Squat', targetWeight: 255, targetSets: 6, targetReps: 2, tier: 'T1', restSeconds: 180 },
+            { exercise: 'Bench', targetWeight: 185, targetSets: 3, targetReps: 8, tier: 'T2', restSeconds: 120 }
+        ];
+
+        const deload = applyWorkoutIntensity(history, sets, 'deload');
+
+        expect(deload[0]).toMatchObject({ targetWeight: 150, targetSets: 5, targetReps: 3, noteTag: 'Deload' });
+        expect(deload[1]).toMatchObject({ targetWeight: 110, targetSets: 3, targetReps: 10, noteTag: 'Deload' });
+    });
+
+    test('low gear uses 85 percent and tags the active workout logs', () => {
+        const history: Lift[] = [
+            { date: '2025-02-10', exercise: 'Deadlift', sets: '5', reps: '3', weight: '300', notes: '' }
+        ];
+        const sets: WorkoutSet[] = [
+            { exercise: 'Deadlift', targetWeight: 305, targetSets: 5, targetReps: 3, tier: 'T1', restSeconds: 180 }
+        ];
+
+        const lowGear = applyWorkoutIntensity(history, sets, 'low-gear');
+
+        expect(lowGear[0]).toMatchObject({ targetWeight: 255, targetSets: 5, targetReps: 3, noteTag: 'Low Gear' });
+    });
+
+    test('low gear logs do not drive the next working-weight prediction', () => {
+        const history: Lift[] = [
+            { date: '2025-02-12', exercise: 'Deadlift', sets: '5', reps: '3', weight: '300', notes: '' }, // Triggers Day A
+            { date: '2025-02-10', exercise: 'Squat', sets: '5', reps: '3', weight: '175', notes: 'Low Gear | Actual: 3/3/3/3/3' },
+            { date: '2025-02-03', exercise: 'Squat', sets: '5', reps: '3', weight: '200', notes: '' }
+        ];
+
+        const plan = predictNextWorkout(history);
+        const squatSet = plan.sets.find(s => s.exercise === 'Squat');
+
+        expect(squatSet?.targetWeight).toBe(205);
+        expect(squatSet?.targetSets).toBe(5);
+        expect(squatSet?.targetReps).toBe(3);
+    });
+
+    test('deload and low gear both use the latest true working weight as their base', () => {
+        const history: Lift[] = [
+            { date: '2025-02-10', exercise: 'Bench', sets: '3', reps: '10', weight: '135', notes: 'Low Gear | Actual: 10/10/10' },
+            { date: '2025-02-03', exercise: 'Bench', sets: '3', reps: '10', weight: '185', notes: '' }
+        ];
+        const sets: WorkoutSet[] = [
+            { exercise: 'Bench', targetWeight: 190, targetSets: 3, targetReps: 10, tier: 'T2', restSeconds: 120 }
+        ];
+
+        expect(applyWorkoutIntensity(history, sets, 'low-gear')[0].targetWeight).toBe(155);
+        expect(applyWorkoutIntensity(history, sets, 'deload')[0].targetWeight).toBe(110);
     });
 });

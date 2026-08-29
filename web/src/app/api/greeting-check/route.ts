@@ -8,18 +8,17 @@
  *
  * Only fetches coach notes — no LLM, no history fetch.
  */
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/lib/auth';
 import { getUserConfig } from '@/lib/user-store';
 import { fetchCoachNotes, overwriteCoachNotes } from '@/lib/data';
+import { getRequestUserEmail } from '@/lib/request-user';
 
 export async function GET() {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
+    const email = await getRequestUserEmail();
+    if (!email) {
         return Response.json({ shouldGreet: false });
     }
 
-    const config = await getUserConfig(session.user.email);
+    const config = await getUserConfig(email);
     if (!config?.sheetId) {
         return Response.json({ shouldGreet: false });
     }

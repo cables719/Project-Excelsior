@@ -101,8 +101,8 @@ export function ProfileModal({ isOpen, onClose, profile, currentProfile, onSave 
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:p-4 bg-black/80 backdrop-blur-sm">
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-1.5rem)] md:max-h-[90vh]">
                 {/* Header */}
                 <div className="flex items-center justify-between p-6 border-b border-zinc-800">
                     <h2 className="text-xl font-bold text-white">Profile Settings</h2>
@@ -112,7 +112,7 @@ export function ProfileModal({ isOpen, onClose, profile, currentProfile, onSave 
                 </div>
 
                 {/* Content */}
-                <div className="p-6 space-y-8">
+                <div className="p-6 space-y-8 overflow-y-auto custom-scrollbar">
 
                     {/* Basic Identity Details */}
                     <div className="grid grid-cols-2 gap-4">
@@ -227,7 +227,7 @@ export function ProfileModal({ isOpen, onClose, profile, currentProfile, onSave 
                 </div>
 
                 {/* Footer */}
-                <div className="p-6 border-t border-zinc-800 flex justify-end gap-3">
+                <div className="p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] border-t border-zinc-800 flex justify-end gap-3">
                     <button
                         onClick={onClose}
                         className="px-4 py-2 text-zinc-400 hover:text-white transition-colors"

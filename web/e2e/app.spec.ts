@@ -54,6 +54,26 @@ async function goToExerciseTab(page: Page) {
     await page.waitForTimeout(300);
 }
 
+async function logCurrentWorkoutSet(page: Page, repsOverride?: number) {
+    await expect(page.getByText('Reps Completed')).toBeVisible({ timeout: 3000 });
+    let reps = repsOverride;
+    if (reps === undefined) {
+        const targetText = await page.getByText(/Target: \d+ Reps/).textContent();
+        reps = Number(targetText?.match(/Target: (\d+) Reps/)?.[1] || 0);
+    }
+    await page.getByRole('button', { name: String(reps), exact: true }).click();
+    await page.waitForTimeout(650);
+}
+
+async function finishWorkoutByLoggingTargetReps(page: Page) {
+    let safety = 60;
+    while (safety > 0) {
+        if (await page.getByText('Workout Complete!').isVisible().catch(() => false)) break;
+        await logCurrentWorkoutSet(page);
+        safety--;
+    }
+}
+
 // ============================================================================
 // ACTIVE WORKOUT FLOW
 // ============================================================================
@@ -87,6 +107,25 @@ test.describe('Active Workout Flow', () => {
         await expect(page.getByText('START WORKOUT')).toBeVisible();
     });
 
+    test('keeps the active set heading reachable on a short mobile viewport', async ({ page }) => {
+        test.setTimeout(30000);
+        await page.setViewportSize({ width: 390, height: 667 });
+        await page.getByRole('button', { name: 'Stats' }).click();
+        await goToExerciseTab(page);
+        await page.getByText('Start Active Workout').click();
+        await page.getByText('START WORKOUT').click();
+
+        // Day A reaches a 10-rep Bench set after the two T1 exercises.
+        for (let set = 0; set < 10; set++) {
+            await logCurrentWorkoutSet(page);
+        }
+
+        await expect(page.getByText('Target: 10 Reps')).toBeVisible();
+        const setHeading = page.getByText(/T2.*Set 1 of 3/);
+        await expect(setHeading).toBeInViewport();
+        await expect(page.getByRole('heading', { name: /Bench/i })).toBeInViewport();
+    });
+
     test('full workout flow: start, complete all sets, reach summary', async ({ page }) => {
         test.setTimeout(60000); // This test clicks through many sets
 
@@ -94,26 +133,7 @@ test.describe('Active Workout Flow', () => {
         await page.getByText('Start Active Workout').click();
         await page.getByText('START WORKOUT').click();
 
-        // Should see COMPLETED button
-        await expect(page.getByText('COMPLETED')).toBeVisible({ timeout: 3000 });
-
-        // Click through all sets
-        let safety = 60;
-        while (safety > 0) {
-            if (await page.getByText('Workout Complete!').isVisible().catch(() => false)) break;
-
-            if (await page.getByText('Skip Rest').isVisible().catch(() => false)) {
-                await page.getByText('Skip Rest').click();
-                await page.waitForTimeout(150);
-                continue;
-            }
-
-            if (await page.getByText('COMPLETED').isVisible().catch(() => false)) {
-                await page.getByText('COMPLETED').click();
-                await page.waitForTimeout(150);
-            }
-            safety--;
-        }
+        await finishWorkoutByLoggingTargetReps(page);
 
         await expect(page.getByText('Workout Complete!')).toBeVisible({ timeout: 5000 });
         await expect(page.getByText('Save to Logbook')).toBeVisible();
@@ -126,29 +146,8 @@ test.describe('Active Workout Flow', () => {
         await page.getByText('Start Active Workout').click();
         await page.getByText('START WORKOUT').click();
 
-        await expect(page.getByText('Failed')).toBeVisible({ timeout: 3000 });
-        await page.getByText('Failed').click();
-
-        // Rep picker appears
-        await expect(page.getByText('How many reps completed?')).toBeVisible();
-        // Pick 2 reps
-        await page.getByRole('button', { name: '2', exact: true }).click();
-
-        // Finish remaining sets
-        let safety = 60;
-        while (safety > 0) {
-            if (await page.getByText('Workout Complete!').isVisible().catch(() => false)) break;
-            if (await page.getByText('Skip Rest').isVisible().catch(() => false)) {
-                await page.getByText('Skip Rest').click();
-                await page.waitForTimeout(150);
-                continue;
-            }
-            if (await page.getByText('COMPLETED').isVisible().catch(() => false)) {
-                await page.getByText('COMPLETED').click();
-                await page.waitForTimeout(150);
-            }
-            safety--;
-        }
+        await logCurrentWorkoutSet(page, 2);
+        await finishWorkoutByLoggingTargetReps(page);
 
         // Summary should show the failure
         await expect(page.getByText('Workout Complete!')).toBeVisible({ timeout: 5000 });
@@ -162,20 +161,7 @@ test.describe('Active Workout Flow', () => {
         await page.getByText('Start Active Workout').click();
         await page.getByText('START WORKOUT').click();
 
-        let safety = 60;
-        while (safety > 0) {
-            if (await page.getByText('Workout Complete!').isVisible().catch(() => false)) break;
-            if (await page.getByText('Skip Rest').isVisible().catch(() => false)) {
-                await page.getByText('Skip Rest').click();
-                await page.waitForTimeout(150);
-                continue;
-            }
-            if (await page.getByText('COMPLETED').isVisible().catch(() => false)) {
-                await page.getByText('COMPLETED').click();
-                await page.waitForTimeout(150);
-            }
-            safety--;
-        }
+        await finishWorkoutByLoggingTargetReps(page);
 
         await page.getByText('Save to Logbook').click();
         await page.waitForTimeout(1000);
@@ -197,12 +183,7 @@ test.describe('Active Workout Flow', () => {
         await page.getByText('Start Active Workout').click();
         await page.getByText('START WORKOUT').click();
 
-        await expect(page.getByText('COMPLETED')).toBeVisible({ timeout: 3000 });
-        await page.getByText('COMPLETED').click();
-
-        if (await page.getByText('Skip Rest').isVisible().catch(() => false)) {
-            await page.getByText('Skip Rest').click();
-        }
+        await logCurrentWorkoutSet(page);
 
         // End early
         await page.getByText('END EARLY').click();
