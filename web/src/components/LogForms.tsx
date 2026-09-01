@@ -175,10 +175,10 @@ export function LogForms({
     };
 
     return (
-        <div className="space-y-4 pt-6 border-t border-zinc-800/50">
+        <div className="space-y-4 border-t border-zinc-800/50 pt-4 sm:pt-6">
             {!hideTabs && (
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 px-2">
+                <div className="flex items-center justify-between gap-3">
+                    <div className="hidden items-center gap-2 px-2 sm:flex">
                         {/* Dynamic Icon */}
                         {logType === 'weigh-in' && <Scale size={18} className="text-purple-500" />}
                         {logType === 'lift' && <Dumbbell size={18} className="text-emerald-500" />}
@@ -187,22 +187,22 @@ export function LogForms({
                         {logType === 'eagles-peak' && <Mountain size={18} className="text-amber-600" />}
                         {logType === 'climbing' && <Mountain size={18} className="text-cyan-300" />}
                     </div>
-                    <div className="flex flex-wrap gap-1 w-full bg-zinc-900 rounded-lg p-1 border border-zinc-800">
-                        <button type="button" onClick={() => setLogType('weigh-in')} className={`flex-1 min-w-[70px] py-1.5 text-[10px] font-bold rounded-md transition-all ${logType === 'weigh-in' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-400'}`}>BODY</button>
+                    <div className="grid w-full grid-cols-4 gap-1 rounded-lg border border-zinc-800 bg-zinc-900 p-1 sm:flex sm:flex-wrap">
+                        <button type="button" onClick={() => setLogType('weigh-in')} className={`min-w-0 flex-1 rounded-md py-1.5 text-[10px] font-bold transition-all sm:min-w-[70px] ${logType === 'weigh-in' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-400'}`}>BODY</button>
                         {!preferences?.hideLifts && (
-                            <button type="button" onClick={() => setLogType('lift')} className={`flex-1 min-w-[70px] py-1.5 text-[10px] font-bold rounded-md transition-all ${logType === 'lift' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-400'}`}>LIFT</button>
+                            <button type="button" onClick={() => setLogType('lift')} className={`min-w-0 flex-1 rounded-md py-1.5 text-[10px] font-bold transition-all sm:min-w-[70px] ${logType === 'lift' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-400'}`}>LIFT</button>
                         )}
                         {!preferences?.hideCardio && (
-                            <button type="button" onClick={() => setLogType('cardio')} className={`flex-1 min-w-[70px] py-1.5 text-[10px] font-bold rounded-md transition-all ${logType === 'cardio' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-400'}`}>CARDIO</button>
+                            <button type="button" onClick={() => setLogType('cardio')} className={`min-w-0 flex-1 rounded-md py-1.5 text-[10px] font-bold transition-all sm:min-w-[70px] ${logType === 'cardio' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-400'}`}>CARDIO</button>
                         )}
                         {!preferences?.hideNutrition && (
-                            <button type="button" onClick={() => setLogType('nutrition')} className={`flex-1 min-w-[70px] py-1.5 text-[10px] font-bold rounded-md transition-all ${logType === 'nutrition' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-400'}`}>FOOD</button>
+                            <button type="button" onClick={() => setLogType('nutrition')} className={`min-w-0 flex-1 rounded-md py-1.5 text-[10px] font-bold transition-all sm:min-w-[70px] ${logType === 'nutrition' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-400'}`}>FOOD</button>
                         )}
                         {preferences?.showEaglesPeak && (
-                            <button type="button" onClick={() => setLogType('eagles-peak')} className={`flex-1 min-w-[70px] py-1.5 text-[10px] font-bold rounded-md transition-all ${logType === 'eagles-peak' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-400'}`}>PEAK</button>
+                            <button type="button" onClick={() => setLogType('eagles-peak')} className={`min-w-0 flex-1 rounded-md py-1.5 text-[10px] font-bold transition-all sm:min-w-[70px] ${logType === 'eagles-peak' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-400'}`}>PEAK</button>
                         )}
                         {preferences?.showClimbing && (
-                            <button type="button" onClick={() => setLogType('climbing')} className={`flex-1 min-w-[70px] py-1.5 text-[10px] font-bold rounded-md transition-all ${logType === 'climbing' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-400'}`}>CLIMB</button>
+                            <button type="button" onClick={() => setLogType('climbing')} className={`min-w-0 flex-1 rounded-md py-1.5 text-[10px] font-bold transition-all sm:min-w-[70px] ${logType === 'climbing' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-500 hover:text-zinc-400'}`}>CLIMB</button>
                         )}
                     </div>
                 </div>
@@ -219,11 +219,11 @@ export function LogForms({
                 />
             </div>
 
-            <div className="bg-zinc-900/30 border border-zinc-800/50 rounded-2xl p-6">
+            <div className="rounded-2xl border border-zinc-800/50 bg-zinc-900/30 p-4 sm:p-6">
                 <form onSubmit={(e) => handleLogSubmit(e, logType)} className="space-y-4">
                     {logType === 'weigh-in' && (
                         <>
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
                                 <div>
                                     <label className="text-[10px] text-zinc-600 font-bold uppercase block mb-1">Weight</label>
                                     <input
@@ -342,7 +342,7 @@ export function LogForms({
                     {logType === 'cardio' && (
                         <>
                             {/* CARDIO FORM */}
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
                                 <div>
                                     <input
                                         value={cardioForm.activity}

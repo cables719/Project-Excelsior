@@ -183,22 +183,24 @@ export function ExerciseTab({ lifts, currentWeight, avgWeight, preferences, onOp
                 </div>
             </div>
 
-            <div className="bg-zinc-900/40 border border-zinc-800/50 rounded-2xl p-6 h-64 relative animate-in fade-in zoom-in-95 flex flex-col">
-                <div className="flex justify-between items-start mb-2">
-                    <div className="text-[10px] font-bold text-zinc-500 uppercase">Strength Trend (e1RM)</div>
+            <div className="relative flex h-72 flex-col rounded-2xl border border-zinc-800/50 bg-zinc-900/40 p-4 animate-in fade-in zoom-in-95 sm:h-64 sm:p-6">
+                <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="whitespace-nowrap text-[10px] font-bold uppercase text-zinc-500">Strength Trend (e1RM)</div>
 
                     {/* Controls */}
-                    <div className="flex gap-2">
+                    <div className="flex w-full min-w-0 gap-2 sm:w-auto">
                         <select
                             value={selectedLift}
                             onChange={(e) => setSelectedLift(e.target.value)}
-                            className="bg-black border border-zinc-800 rounded px-2 py-0.5 text-[10px] text-white focus:outline-none focus:border-emerald-500"
+                            disabled={uniqueLifts.length === 0}
+                            className="min-w-0 flex-1 rounded border border-zinc-800 bg-black px-2 py-1 text-[10px] text-white focus:border-emerald-500 focus:outline-none disabled:text-zinc-600 sm:max-w-40"
                         >
                             {/* Auto-generate options from data */}
+                            {uniqueLifts.length === 0 && <option>No lifts yet</option>}
                             {uniqueLifts.map(l => <option key={l} value={l}>{l}</option>)}
                         </select>
 
-                        <div className="flex bg-black border border-zinc-800 rounded p-0.5">
+                        <div className="flex shrink-0 rounded border border-zinc-800 bg-black p-0.5">
                             {(['all', 'T1', 'T2'] as const).map(tier => (
                                 <button
                                     key={tier}
