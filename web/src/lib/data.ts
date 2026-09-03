@@ -4,7 +4,7 @@ export type { DataContext, WeighIn, Lift, Cardio, Nutrition, EaglesPeakLog, Clim
 import { formatDataContext } from './format-context';
 import { DataCache } from './cache';
 import { getUserConfig } from './user-store';
-import { normalizeExerciseName } from './exercise-aliases';
+import { createLiftRow } from './lift-log';
 
 // Config
 const SCOPES = ['https://www.googleapis.com/auth/spreadsheets'];
@@ -385,12 +385,51 @@ export async function appendWeighIn(data: WeighIn, sheetIdOverride?: string): Pr
 }
 
 export async function appendLift(data: Lift, sheetIdOverride?: string): Promise<void> {
-    const normalized = normalizeExerciseName(data.exercise);
-    const vol = (Number(data.sets) * Number(data.reps) * Number(data.weight)).toString();
-    const safeVol = isNaN(Number(vol)) ? '' : vol;
-    await appendToSheet('Lifts', 'A:G', [
-        [data.date, normalized, data.sets, data.reps, data.weight, safeVol, data.notes]
-    ], { sheetIdOverride });
+    await appendLifts([data], sheetIdOverride);
+}
+
+export interface AppendLiftsResult {
+    deduplicated: boolean;
+}
+
+export async function appendLifts(
+    data: Lift[],
+    sheetIdOverride?: string,
+    workoutId?: string,
+): Promise<AppendLiftsResult> {
+    if (data.length === 0) return { deduplicated: false };
+
+    if (!workoutId) {
+        await appendToSheet('Lifts', 'A:G', data.map(lift => createLiftRow(lift)), { sheetIdOverride });
+        return { deduplicated: false };
+    }
+
+    const { auth, sheetId } = await getAuth(sheetIdOverride);
+    if (!sheetId) throw new Error('Missing GOOGLE_SHEET_ID');
+    const sheets = google.sheets({ version: 'v4', auth });
+    const idResponse = await sheets.spreadsheets.values.get({
+        spreadsheetId: sheetId,
+        range: 'Lifts!I4:I',
+        valueRenderOption: 'UNFORMATTED_VALUE',
+    });
+    const existingCount = (idResponse.data.values || [])
+        .filter(row => String(row[0] || '') === workoutId)
+        .length;
+
+    if (existingCount === data.length) return { deduplicated: true };
+    if (existingCount > 0) {
+        const error = new Error(`Workout transaction is incomplete (${existingCount}/${data.length} rows).`);
+        Object.assign(error, { status: 409 });
+        throw error;
+    }
+
+    await appendToSheet(
+        'Lifts',
+        'A:I',
+        data.map(lift => createLiftRow(lift, workoutId)),
+        { sheetIdOverride },
+    );
+    return { deduplicated: false };
 }
 
 export async function appendCardio(data: Cardio, sheetIdOverride?: string): Promise<void> {

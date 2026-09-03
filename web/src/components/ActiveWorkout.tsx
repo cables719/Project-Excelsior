@@ -20,7 +20,8 @@ interface ActiveWorkoutProps {
     plan: WorkoutPlan | null;
     lifts?: Lift[];
     onClose: () => void;
-    onComplete: (loggedLifts: Lift[]) => void;
+    onComplete: (loggedLifts: Lift[]) => Promise<void> | void;
+    isSaving?: boolean;
     onWorkoutStateChange?: (state: ActiveWorkoutState | null) => void;
 
     // Chat Props
@@ -35,7 +36,7 @@ interface ActiveWorkoutProps {
 }
 
 export function ActiveWorkout({
-    plan, lifts = [], onClose, onComplete, onWorkoutStateChange,
+    plan, lifts = [], onClose, onComplete, isSaving = false, onWorkoutStateChange,
 }: ActiveWorkoutProps) {
     const [state, setState] = useState<'preview' | 'active' | 'summary'>('preview');
     const [sequence, setSequence] = useState<{ exerciseIndex: number; setNumber: number }[]>([]);
@@ -503,11 +504,13 @@ export function ActiveWorkout({
                             <div className="space-y-3 pt-4 shrink-0">
                                 <PrimaryActionButton
                                     onClick={finishWorkout}
+                                    disabled={isSaving}
                                     className="h-auto w-full py-4 text-sm shadow-lg">
-                                    Save to Logbook
+                                    {isSaving ? 'Syncing…' : 'Save to Logbook'}
                                 </PrimaryActionButton>
                                 <ActionButton
                                     onClick={onClose}
+                                    disabled={isSaving}
                                     variant="danger"
                                     size="md"
                                     className="w-full">

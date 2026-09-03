@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Activity,
@@ -40,6 +40,14 @@ import { ActionButton } from './ui/ActionButton';
 import { PrimaryActionButton } from './ui/PrimaryActionButton';
 import { aggregateByWeek, calculateMovingAverage, calculateNetCalories, calculateTDEE, insertChartGapMarkers } from '@/lib/analytics';
 import { predictNextWorkout } from '@/lib/gzclp-engine';
+import {
+  createLogRequest,
+  createPendingWorkout,
+  createWorkoutLogRequest,
+  parsePendingWorkout,
+  PendingWorkout,
+  WORKOUT_OUTBOX_KEY,
+} from '@/lib/log-request';
 import type { AccountFeatures, DataContext, Lift, LogType, Message } from '@/lib/types';
 
 type AppData = Partial<DataContext> & { accountFeatures?: AccountFeatures };
@@ -191,6 +199,9 @@ export function CommandCenter({ isDraft = true }: { isDraft?: boolean }) {
   const [logOpen, setLogOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [workoutOpen, setWorkoutOpen] = useState(false);
+  const [pendingWorkout, setPendingWorkout] = useState<PendingWorkout | null>(null);
+  const [isWorkoutSaving, setIsWorkoutSaving] = useState(false);
+  const workoutSyncInFlightRef = useRef(false);
   const [suggestedWorkout, setSuggestedWorkout] = useState<unknown>(null);
   const [isSuggestingWorkout, setIsSuggestingWorkout] = useState(false);
   const [dashboardRange, setDashboardRange] = useState<DashboardRange>('1M');
@@ -199,7 +210,7 @@ export function CommandCenter({ isDraft = true }: { isDraft?: boolean }) {
   const [isLoadingCoachHistory, setIsLoadingCoachHistory] = useState(false);
   const [previewAllModules, setPreviewAllModules] = useState(false);
 
-  const loadData = async (force = false) => {
+  const loadData = useCallback(async (force = false) => {
     if (force) setIsRefreshing(true); else setIsLoading(true);
     try {
       const response = await fetch(`/api/data${force ? '?refresh=true' : ''}`);
@@ -211,14 +222,65 @@ export function CommandCenter({ isDraft = true }: { isDraft?: boolean }) {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  };
+  }, []);
+
+  const syncPendingWorkout = useCallback(async (pending: PendingWorkout, announce = false) => {
+    if (workoutSyncInFlightRef.current) return false;
+
+    workoutSyncInFlightRef.current = true;
+    setIsWorkoutSaving(true);
+    const toastId = announce ? toast.loading('Syncing workout…') : undefined;
+
+    try {
+      const response = await fetch('/api/log', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(createWorkoutLogRequest(pending.entries, pending.requestId)),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error || 'Workout sync failed.');
+      if (result?.saved !== pending.entries.length) throw new Error('Incomplete workout sync.');
+
+      localStorage.removeItem(WORKOUT_OUTBOX_KEY);
+      setPendingWorkout(null);
+      setWorkoutOpen(false);
+      toast.success(announce ? 'Workout saved.' : 'Pending workout synced.', toastId ? { id: toastId } : undefined);
+      await loadData(true);
+      return true;
+    } catch {
+      if (announce) {
+        toast.error('Workout saved locally. Google Sheets is unavailable; it will retry automatically.', toastId ? { id: toastId } : undefined);
+      }
+      return false;
+    } finally {
+      workoutSyncInFlightRef.current = false;
+      setIsWorkoutSaving(false);
+    }
+  }, [loadData]);
 
   useEffect(() => {
     loadData();
     const savedRange = localStorage.getItem('commandCenter_dashboardRange');
     if (savedRange && ['1M', '3M', '6M', 'ALL'].includes(savedRange)) setDashboardRange(savedRange as DashboardRange);
+    const storedWorkout = localStorage.getItem(WORKOUT_OUTBOX_KEY);
+    const restoredWorkout = parsePendingWorkout(storedWorkout);
+    if (restoredWorkout) setPendingWorkout(restoredWorkout);
+    else if (storedWorkout) localStorage.removeItem(WORKOUT_OUTBOX_KEY);
     setPreviewAllModules(new URLSearchParams(window.location.search).get('previewModules') === 'all');
-  }, []);
+  }, [loadData]);
+
+  useEffect(() => {
+    if (!pendingWorkout) return;
+
+    const retry = () => { void syncPendingWorkout(pendingWorkout); };
+    retry();
+    const interval = window.setInterval(retry, 60_000);
+    window.addEventListener('online', retry);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('online', retry);
+    };
+  }, [pendingWorkout, syncPendingWorkout]);
 
   const lifts = useMemo(() => data?.lifts || [], [data?.lifts]);
   const weighIns = useMemo(() => data?.weighIns || [], [data?.weighIns]);
@@ -324,22 +386,38 @@ export function CommandCenter({ isDraft = true }: { isDraft?: boolean }) {
 
   const openLog = (type: LogType) => { setLogType(type); setLogOpen(true); };
 
+  const startWorkout = () => {
+    if (pendingWorkout) {
+      toast.error('Your previous workout is still waiting to sync. Retry it before starting another.');
+      return;
+    }
+    setWorkoutOpen(true);
+  };
+
   const saveLog = async (entry: unknown) => {
-    const response = await fetch('/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: logType, data: entry }) });
+    const response = await fetch('/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(createLogRequest(entry, logType)) });
     if (!response.ok) throw new Error('Log could not be saved.');
     setLogOpen(false);
     await loadData(true);
   };
 
   const completeWorkout = async (entries: Lift[]) => {
-    const toastId = toast.loading('Saving workout…');
+    if (entries.length === 0) {
+      toast.error('There are no completed sets to save.');
+      return;
+    }
+
+    const pending = createPendingWorkout(entries, crypto.randomUUID());
     try {
-      const responses = await Promise.all(entries.map((entry) => fetch('/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'lift', data: entry }) })));
-      if (responses.some((response) => !response.ok)) throw new Error('Save failed');
+      localStorage.setItem(WORKOUT_OUTBOX_KEY, JSON.stringify(pending));
+      setPendingWorkout(pending);
       setWorkoutOpen(false);
-      await loadData(true);
-      toast.success('Workout saved.', { id: toastId });
-    } catch { toast.error('Workout could not be saved.', { id: toastId }); }
+    } catch {
+      toast.error('This browser could not store the workout safely. Keep this screen open and try again.');
+      return;
+    }
+
+    await syncPendingWorkout(pending, true);
   };
 
   const suggestWorkout = async (constraints: string) => {
@@ -408,7 +486,7 @@ export function CommandCenter({ isDraft = true }: { isDraft?: boolean }) {
   if (isLoading && !data) return <div className="grid h-screen place-items-center bg-[#090a0a] text-zinc-400"><div className="flex items-center gap-3 text-sm"><LoaderCircle className="animate-spin text-emerald-300" size={18} /> Loading data…</div></div>;
 
   const renderSection = () => {
-    if (activeSection === 'training') return <div className="mx-auto max-w-[860px] [&_.h-64]:h-72"><SectionHeader title="Training" subtitle="Progression, strength trends, records, and recent sessions." /><div className="rounded-3xl border border-white/[0.07] bg-white/[0.025] p-4 sm:p-6"><ExerciseTab lifts={lifts} currentWeight={currentWeight ? String(currentWeight) : '--'} avgWeight={avgWeight} preferences={preferences} onOpenLogModal={openLog} onStartWorkout={() => setWorkoutOpen(true)} onSuggestBlueprint={suggestWorkout} suggestedWorkout={suggestedWorkout} isSuggestingWorkout={isSuggestingWorkout} /><RecentActivity activeGraph="exercise" {...recentActivityProps} /></div></div>;
+    if (activeSection === 'training') return <div className="mx-auto max-w-[860px] [&_.h-64]:h-72"><SectionHeader title="Training" subtitle="Progression, strength trends, records, and recent sessions." /><div className="rounded-3xl border border-white/[0.07] bg-white/[0.025] p-4 sm:p-6"><ExerciseTab lifts={lifts} currentWeight={currentWeight ? String(currentWeight) : '--'} avgWeight={avgWeight} preferences={preferences} onOpenLogModal={openLog} onStartWorkout={startWorkout} onSuggestBlueprint={suggestWorkout} suggestedWorkout={suggestedWorkout} isSuggestingWorkout={isSuggestingWorkout} /><RecentActivity activeGraph="exercise" {...recentActivityProps} /></div></div>;
 
     if (activeSection === 'body') return <div className="mx-auto max-w-[860px] [&_.h-64]:h-72"><SectionHeader title="Body" subtitle="Weight, body fat, rolling averages, and weigh-in history." /><div className="rounded-3xl border border-white/[0.07] bg-white/[0.025] p-4 sm:p-6"><div className="mb-6 grid gap-3 sm:grid-cols-2"><MetricCard label="Weight" value={currentWeight ? `${currentWeight.toFixed(1)} lb` : '—'} detail={`${avgWeight.toFixed(1)} lb 7-day average`} icon={Scale} accent="bg-violet-300/10 text-violet-300" />{!preferences?.hideBodyFat && <MetricCard label="Body fat" value={currentBodyFat ? `${currentBodyFat.toFixed(1)}%` : '—'} detail={`${avgBodyFat.toFixed(1)}% 7-day average`} icon={Activity} accent="bg-emerald-300/10 text-emerald-300" />}</div><BodyTab graphData={graphData} preferences={preferences} onOpenLogModal={openLog} /><RecentActivity activeGraph="biometrics" {...recentActivityProps} /></div></div>;
 
@@ -431,7 +509,7 @@ export function CommandCenter({ isDraft = true }: { isDraft?: boolean }) {
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4"><MetricCard label="Weight" value={currentWeight ? `${currentWeight.toFixed(1)} lb` : '—'} detail={weightDelta ? <span className="flex items-center gap-2"><Trend value={weightDelta} /><span>7-day average change</span></span> : `${avgWeight.toFixed(1)} lb 7-day average`} icon={Scale} accent="bg-violet-300/10 text-violet-300" /><MetricCard label="Training this week" value={`${trainingDays} days`} detail={`${weeklyVolume.toLocaleString()} lb volume`} icon={Dumbbell} accent="bg-emerald-300/10 text-emerald-300" /><MetricCard label="Last lift" value={lastLift ? `${lastLift.weight} lb` : '—'} detail={lastLift ? `${lastLift.exercise} · ${lastLift.sets} × ${lastLift.reps}` : 'No lift logged'} icon={Dumbbell} accent="bg-amber-300/10 text-amber-300" /><MetricCard label="Cardio this week" value={`${Math.round(cardioMinutes)} min`} detail={`${recentCardio.length} sessions`} icon={Footprints} accent="bg-sky-300/10 text-sky-300" /></div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[0.9fr_1.1fr]">
-        <section className="flex h-full flex-col rounded-3xl border border-white/[0.07] bg-[#101211] p-5 sm:p-6"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start"><div><div className="text-[10px] font-bold uppercase tracking-[0.18em] text-zinc-500">Next workout</div><h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em]">{plan.dayName}</h2></div><PrimaryActionButton onClick={() => setWorkoutOpen(true)} icon={<ArrowRight size={15} />}>Start workout</PrimaryActionButton></div><div className="mt-5 overflow-hidden rounded-2xl border border-white/[0.06] bg-black/15">{plan.sets.map((set) => <div key={`${set.exercise}-${set.tier}`} className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-white/[0.055] px-3 py-3.5 last:border-0 sm:grid-cols-[38px_minmax(0,1fr)_auto] sm:gap-3 sm:px-3.5"><span className="grid h-8 w-8 place-items-center rounded-lg bg-white/[0.05] text-[9px] font-black text-zinc-500">{set.tier}</span><div className="truncate text-sm font-semibold text-zinc-200">{set.exercise}</div><div className="whitespace-nowrap text-[10px] font-medium tabular-nums text-zinc-500 sm:text-xs">{set.targetSets} × {set.targetReps}<span className="mx-1 text-zinc-700 sm:mx-1.5">·</span>{set.targetWeight ? `${set.targetWeight} lb` : 'Bodyweight'}</div></div>)}</div><ActionButton onClick={() => setActiveSection('training')} variant="quiet" size="sm" className="mt-auto self-start" icon={<ArrowRight size={13} />}>Open training</ActionButton></section>
+        <section className="flex h-full flex-col rounded-3xl border border-white/[0.07] bg-[#101211] p-5 sm:p-6"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start"><div><div className="text-[10px] font-bold uppercase tracking-[0.18em] text-zinc-500">Next workout</div><h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em]">{plan.dayName}</h2></div><PrimaryActionButton onClick={startWorkout} icon={<ArrowRight size={15} />}>Start workout</PrimaryActionButton></div><div className="mt-5 overflow-hidden rounded-2xl border border-white/[0.06] bg-black/15">{plan.sets.map((set) => <div key={`${set.exercise}-${set.tier}`} className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-white/[0.055] px-3 py-3.5 last:border-0 sm:grid-cols-[38px_minmax(0,1fr)_auto] sm:gap-3 sm:px-3.5"><span className="grid h-8 w-8 place-items-center rounded-lg bg-white/[0.05] text-[9px] font-black text-zinc-500">{set.tier}</span><div className="truncate text-sm font-semibold text-zinc-200">{set.exercise}</div><div className="whitespace-nowrap text-[10px] font-medium tabular-nums text-zinc-500 sm:text-xs">{set.targetSets} × {set.targetReps}<span className="mx-1 text-zinc-700 sm:mx-1.5">·</span>{set.targetWeight ? `${set.targetWeight} lb` : 'Bodyweight'}</div></div>)}</div><ActionButton onClick={() => setActiveSection('training')} variant="quiet" size="sm" className="mt-auto self-start" icon={<ArrowRight size={13} />}>Open training</ActionButton></section>
 
         <section className="h-full rounded-3xl border border-white/[0.07] bg-white/[0.03] p-5 sm:p-6"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start"><div><div className="text-[10px] font-bold uppercase tracking-[0.18em] text-violet-300/70">Weight trend</div><div className="mt-2 flex items-baseline gap-2"><h2 className="text-2xl font-semibold">{currentWeight ? `${currentWeight.toFixed(1)} lb` : '—'}</h2>{weightDelta !== 0 && <Trend value={weightDelta} />}</div><div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-zinc-600"><span>{dashboardBodyData.length} {dashboardDataIsAggregated ? 'weekly averages' : 'weigh-ins'}</span><span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-violet-300/50" />{dashboardDataIsAggregated ? 'Weekly' : 'Daily'}</span><span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 rounded-full bg-violet-400" />7-day average</span></div></div><div className="flex w-fit rounded-xl border border-white/[0.07] bg-black/20 p-1">{(['1M', '3M', '6M', 'ALL'] as const).map((range) => <button key={range} onClick={() => changeDashboardRange(range)} className={`rounded-lg px-2.5 py-1.5 text-[9px] font-bold ${dashboardRange === range ? 'bg-white/[0.09] text-zinc-100' : 'text-zinc-600 hover:text-zinc-300'}`}>{range}</button>)}</div></div><DashboardWeightChart data={dashboardBodyData} min={bodyMin} max={bodyMax} /><ActionButton onClick={() => setActiveSection('body')} variant="quiet" size="sm" className="self-start" icon={<ArrowRight size={13} />}>Open body details</ActionButton></section>
       </div>
@@ -446,7 +524,7 @@ export function CommandCenter({ isDraft = true }: { isDraft?: boolean }) {
       <div className="pointer-events-none fixed inset-0 opacity-60 [background:radial-gradient(circle_at_18%_0%,rgba(69,123,99,0.12),transparent_32%),radial-gradient(circle_at_90%_24%,rgba(148,113,61,0.08),transparent_24%)]" />
       <SettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} currentProfile={profile} onSave={() => loadData(true)} accountFeatures={features} />
       <LogModal isOpen={logOpen} onClose={() => setLogOpen(false)} type={logType} onSave={saveLog} preferences={preferences} accountFeatures={features} lifts={lifts} />
-      {workoutOpen && <ActiveWorkout plan={plan} lifts={lifts} onClose={() => setWorkoutOpen(false)} onComplete={completeWorkout} onWorkoutStateChange={() => undefined} messages={coachMessages} input={coachInput} setInput={setCoachInput} handleChatSubmit={(event) => { event.preventDefault(); askCoach(); }} isLoading={coachLoading} userAvatar={profile?.userAvatar} coachAvatar={profile?.customCoachAvatar} coachName={profile?.customCoachName} />}
+      {workoutOpen && <ActiveWorkout plan={plan} lifts={lifts} onClose={() => setWorkoutOpen(false)} onComplete={completeWorkout} isSaving={isWorkoutSaving} onWorkoutStateChange={() => undefined} messages={coachMessages} input={coachInput} setInput={setCoachInput} handleChatSubmit={(event) => { event.preventDefault(); askCoach(); }} isLoading={coachLoading} userAvatar={profile?.userAvatar} coachAvatar={profile?.customCoachAvatar} coachName={profile?.customCoachName} />}
 
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[232px] flex-col border-r border-white/[0.06] bg-[#0b0c0c]/95 px-5 py-6 backdrop-blur-xl lg:flex">
         <button onClick={() => setActiveSection('today')} className="flex items-center gap-3 px-2 text-left"><div className="grid h-9 w-9 place-items-center rounded-xl border border-emerald-300/20 bg-emerald-300/10 text-sm font-black text-emerald-200">E</div><div><div className="text-sm font-bold tracking-[0.12em]">EXCELSIOR</div><div className={`mt-0.5 text-[9px] font-semibold uppercase tracking-[0.18em] ${isDraft ? 'text-amber-300/70' : 'text-emerald-300/60'}`}>{isDraft ? 'Concept draft' : 'Command center'}</div></div></button>
@@ -471,6 +549,21 @@ export function CommandCenter({ isDraft = true }: { isDraft?: boolean }) {
             </button>
           </div>
         </header>
+        {pendingWorkout && (
+          <div className="border-b border-amber-300/15 bg-amber-300/[0.07] px-5 py-3 sm:px-8 lg:px-10">
+            <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-3 text-xs text-amber-100">
+              <span><strong>Workout saved locally.</strong> Waiting for Google Sheets; automatic retry is active.</span>
+              <button
+                type="button"
+                onClick={() => void syncPendingWorkout(pendingWorkout, true)}
+                disabled={isWorkoutSaving}
+                className="rounded-lg border border-amber-200/20 bg-amber-100/10 px-3 py-1.5 font-semibold hover:bg-amber-100/15 disabled:cursor-wait disabled:opacity-50"
+              >
+                {isWorkoutSaving ? 'Syncing…' : 'Retry now'}
+              </button>
+            </div>
+          </div>
+        )}
         <div className="sticky top-[68px] z-10 border-b border-white/[0.05] bg-[#090a0a]/92 px-4 py-2 backdrop-blur-xl lg:hidden"><div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">{navItems.map((item) => <button key={item.key} onClick={() => setActiveSection(item.key)} className={`shrink-0 rounded-full px-3 py-1.5 text-[10px] font-semibold ${activeSection === item.key ? 'bg-zinc-100 text-zinc-950' : 'bg-white/[0.04] text-zinc-500'}`}>{item.label}</button>)}</div></div>
         <main className="mx-auto max-w-[1240px] px-5 py-7 sm:px-8 lg:px-10 lg:py-9">{renderSection()}</main>
       </div>
