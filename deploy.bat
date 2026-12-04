@@ -38,6 +38,7 @@ echo Region: us-central1
 echo.
 
 call gcloud run deploy fitsync-web ^
+  --project gen-lang-client-0831504524 ^
   --source ./web ^
   --region us-central1 ^
   --allow-unauthenticated ^

@@ -44,9 +44,8 @@ Write-Host "Deploying environment variables to Cloud Run service 'fitsync-web'..
 # Write-Host "Vars: $envString" # Debug only, don't print secrets
 
 # Run gcloud command
-# Note: This assumes the service name is 'fitsync-web' and region is 'us-central1'
-# If region varies, gcloud might ask or fail. safely add region if known or rely on defaults.
-gcloud run services update fitsync-web --set-env-vars "$envString" --region us-central1
+# Pin the project, service, and region; never rely on the active gcloud project.
+gcloud run services update fitsync-web --project gen-lang-client-0831504524 --set-env-vars "$envString" --region us-central1
 
 if ($LASTEXITCODE -eq 0) {
     Write-Host "Success! Environment variables updated." -ForegroundColor Green
