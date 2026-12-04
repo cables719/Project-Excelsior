@@ -1,14 +1,19 @@
-# FitSync deployment identity
+# Production continuity
 
-- Production service: `fitsync-web`
-- Google Cloud project: `gen-lang-client-0831504524`
-- Region: `us-central1`
-- Canonical origin: https://fitsync-web-911277083046.us-central1.run.app/
+This public checkout predates the current live application. Use the owner's private Cloud app directory and continuity record for the current deployment target, protected source archive, exact image, secret bindings, validation evidence, and rollback revision. Do not publish those private records or recovered user configuration here.
 
-Use the permanent project ID on every Google Cloud command. Project display names and the active CLI project are not deployment targets. `fitsync-custom` is a separate experimental service; its script must never be used as the production deployment path.
+Before a code change, recover and review the current source in a private working directory. Do not deploy the old `web/` folder over production.
 
-Before any release, inspect the live service, its exact revision, immutable image digest, and source build. The default repository branch is not proof that a checkout contains the latest production source. Record a rollback target and validate a no-traffic candidate before routing production traffic.
+Stage a reviewed source tree or immutable image using:
+```sh
+python scripts/deploy-candidate.py --project PROJECT_ID --service SERVICE_NAME --region REGION --source /path/to/reviewed-current-app --expected-live-revision CURRENT_PRODUCTION_REVISION
+```
+Use `--image REGIONAL_ARTIFACT_IMAGE@sha256:DIGEST` instead of `--source` for an existing reviewed image.
 
-Preserve the existing Google sign-in configuration, callback origin, Google Sheets identity and spreadsheet, session secret, and budget storage connection. Do not rotate or replace credentials until every consumer and its replacement have been tested. Never print credentials or commit `.env` files.
+The helper checks the expected production revision and stages a candidate with zero production traffic. It omits environment, secret, runtime identity, authentication, and public-access flags so the existing service settings are preserved. Its source-file checks catch the known stale checkout but do not prove complete provenance; review against the current private source.
 
-The December 2026 maintenance edit only pins project IDs in existing scripts. It does not run a deployment, synchronize the repository with the later live image, or change application data. The existing legacy scripts still perform live updates; review their effects before use.
+Test the candidate's sign-in behavior, data connections, and relevant user workflows. Then promote the exact tested revision separately, preserving existing URL tags. Record a rollback target before every change. Do not use `--to-latest` for promotion.
+
+`deploy.bat` delegates to the helper with the same required arguments. The old bulk .env uploader is disabled because it can overwrite working credentials and configuration. For intentional configuration changes, follow the private record and stage explicit per-key updates with no traffic. Do not replace the entire environment from a local .env file.
+
+Preserve existing user eligibility, callback URLs, session credentials, private user mappings, and data identities unless a separately authorized change has been tested. Keep secrets and private source out of this public repository.
