@@ -17,3 +17,15 @@ Test the candidate's sign-in behavior, data connections, and relevant user workf
 `deploy.bat` delegates to the helper with the same required arguments. The old bulk .env uploader is disabled because it can overwrite working credentials and configuration. For intentional configuration changes, follow the private record and stage explicit per-key updates with no traffic. Do not replace the entire environment from a local .env file.
 
 Preserve existing user eligibility, callback URLs, session credentials, private user mappings, and data identities unless a separately authorized change has been tested. Keep secrets and private source out of this public repository.
+
+## Legacy custom launcher
+
+`deploy-custom.bat` exits with status 2 before reading local files or calling
+the cloud CLI. It formerly published the old source with a bulk environment
+replacement. For an existing custom service, verify the target, current
+serving revision, and source provenance independently. Use the same reviewed
+candidate command above, then test before any separately approved promotion.
+A missing service needs its own provisioning decision.
+
+Run the offline checks from the repository root with
+`python -B -m unittest discover -s tests -p "test_deployment.py"`.
